@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { CalendarGrid } from '@/components/CalendarGrid'
 import { DailyPanel } from '@/components/DailyPanel'
+import { GoalsSection, type GoalDraft } from '@/components/GoalsSection'
 import { Header } from '@/components/Header'
 import { ManageHabitsDialog } from '@/components/ManageHabitsDialog'
 import { RecapDialog, type RecapTab } from '@/components/RecapDialog'
@@ -64,6 +65,7 @@ function WinterCheckApp() {
 
   const todoInputRef = React.useRef<HTMLInputElement>(null)
   const noteInputRef = React.useRef<HTMLTextAreaElement>(null)
+  const goalInputRef = React.useRef<HTMLInputElement>(null)
   const isFirstRenderRef = React.useRef(true)
 
   // Local-first immediate persistence
@@ -136,7 +138,7 @@ function WinterCheckApp() {
     setSettingsDialogOpen(true)
   }, [])
 
-  // Desktop keyboard shortcuts (ArrowLeft / ArrowRight / T / N / J / R)
+  // Desktop keyboard shortcuts (ArrowLeft / ArrowRight / T / N / J / G / R)
   React.useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return
@@ -168,6 +170,9 @@ function WinterCheckApp() {
       } else if (e.key === 'j' || e.key === 'J') {
         e.preventDefault()
         noteInputRef.current?.focus()
+      } else if (e.key === 'g' || e.key === 'G') {
+        e.preventDefault()
+        goalInputRef.current?.focus()
       } else if (e.key === 'r' || e.key === 'R') {
         e.preventDefault()
         openRecap('stats')
@@ -533,6 +538,124 @@ function WinterCheckApp() {
     }
   }, [pushToast, selectDate, syncConfig.gistId, syncConfig.githubToken])
 
+  const handleAddGoal = React.useCallback(
+    (draft: GoalDraft) => {
+      const done = draft.target > 1 ? draft.current >= draft.target : false
+      setData((prev) => ({
+        ...prev,
+        goals: [
+          ...prev.goals,
+          {
+            id: createId('g'),
+            title: draft.title,
+            tag: draft.tag,
+            ...(draft.note ? { note: draft.note } : {}),
+            current: done ? draft.target : draft.current,
+            target: draft.target,
+            unit: draft.unit,
+            done,
+          },
+        ],
+      }))
+      pushToast({ title: `已新增寒假大目標「${draft.title}」`, tone: 'success' })
+    },
+    [pushToast],
+  )
+
+  const handleUpdateGoal = React.useCallback(
+    (id: string, draft: GoalDraft) => {
+      setData((prev) => ({
+        ...prev,
+        goals: prev.goals.map((g) => {
+          if (g.id !== id) return g
+          const done = draft.target > 1 ? draft.current >= draft.target : g.done
+          return {
+            ...g,
+            title: draft.title,
+            tag: draft.tag,
+            note: draft.note,
+            target: draft.target,
+            current: done ? draft.target : Math.min(draft.current, draft.target),
+            unit: draft.unit,
+            done,
+          }
+        }),
+      }))
+      pushToast({ title: '已更新寒假大目標', tone: 'success' })
+    },
+    [pushToast],
+  )
+
+  const handleToggleGoal = React.useCallback(
+    (id: string) => {
+      const targetGoal = data.goals.find((g) => g.id === id)
+      if (!targetGoal) return
+      const nextDone = !targetGoal.done
+      setData((prev) => ({
+        ...prev,
+        goals: prev.goals.map((g) => {
+          if (g.id !== id) return g
+          return {
+            ...g,
+            done: nextDone,
+            current: nextDone ? g.target : 0,
+          }
+        }),
+      }))
+      if (nextDone) {
+        pushToast({ title: `達成寒假大目標「${targetGoal.title}」！`, tone: 'success' })
+      }
+    },
+    [data.goals, pushToast],
+  )
+
+  const handleStepGoal = React.useCallback(
+    (id: string, delta: number) => {
+      const targetGoal = data.goals.find((g) => g.id === id)
+      if (!targetGoal) return
+      const nextCurrent = Math.max(0, Math.min(targetGoal.target, targetGoal.current + delta))
+      const nextDone = nextCurrent >= targetGoal.target
+      setData((prev) => ({
+        ...prev,
+        goals: prev.goals.map((g) =>
+          g.id === id ? { ...g, current: nextCurrent, done: nextDone } : g,
+        ),
+      }))
+      if (!targetGoal.done && nextDone) {
+        pushToast({ title: `達成寒假大目標「${targetGoal.title}」！`, tone: 'success' })
+      }
+    },
+    [data.goals, pushToast],
+  )
+
+  const handleDeleteGoal = React.useCallback(
+    (id: string) => {
+      const removedIndex = data.goals.findIndex((g) => g.id === id)
+      const removed = removedIndex >= 0 ? data.goals[removedIndex] : undefined
+      if (!removed) return
+
+      setData((prev) => ({
+        ...prev,
+        goals: prev.goals.filter((g) => g.id !== id),
+      }))
+
+      pushToast({
+        title: `已刪除目標「${removed.title}」`,
+        tone: 'info',
+        actionLabel: '復原',
+        onAction: () => {
+          setData((prev) => {
+            if (prev.goals.some((g) => g.id === removed.id)) return prev
+            const next = [...prev.goals]
+            next.splice(Math.min(removedIndex, next.length), 0, removed)
+            return { ...prev, goals: next }
+          })
+        },
+      })
+    },
+    [data.goals, pushToast],
+  )
+
   return (
     <div className="flex min-h-screen flex-col">
       <Header
@@ -546,23 +669,35 @@ function WinterCheckApp() {
       />
 
       <main className="mx-auto w-full max-w-[1400px] flex-1 px-5 py-6 lg:px-8 lg:py-8">
-        {/* Desktop B+C Split View: ~58% Calendar Grid / ~42% Daily Panel */}
+        {/* Desktop B+C Split View: ~58% Calendar Grid + Vacation Goals / ~42% Daily Panel */}
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,58fr)_minmax(0,42fr)]">
-          <CalendarGrid
-            data={data}
-            overview={overview}
-            selectedDate={selectedDate}
-            viewYear={viewYear}
-            viewMonth={viewMonth}
-            onSelectDate={selectDate}
-            onShiftMonth={handleShiftMonth}
-            onJumpToMonth={(y, m) => {
-              setViewYear(y)
-              setViewMonth(m)
-            }}
-            onJumpToToday={() => selectDate(getTodayStr())}
-            onJumpToStart={() => selectDate(data.settings.startDate)}
-          />
+          <div className="flex flex-col gap-6">
+            <CalendarGrid
+              data={data}
+              overview={overview}
+              selectedDate={selectedDate}
+              viewYear={viewYear}
+              viewMonth={viewMonth}
+              onSelectDate={selectDate}
+              onShiftMonth={handleShiftMonth}
+              onJumpToMonth={(y, m) => {
+                setViewYear(y)
+                setViewMonth(m)
+              }}
+              onJumpToToday={() => selectDate(getTodayStr())}
+              onJumpToStart={() => selectDate(data.settings.startDate)}
+            />
+
+            <GoalsSection
+              goals={data.goals}
+              quickInputRef={goalInputRef}
+              onAddGoal={handleAddGoal}
+              onUpdateGoal={handleUpdateGoal}
+              onToggleGoal={handleToggleGoal}
+              onStepGoal={handleStepGoal}
+              onDeleteGoal={handleDeleteGoal}
+            />
+          </div>
 
           <DailyPanel
             data={data}
@@ -612,6 +747,12 @@ function WinterCheckApp() {
               J
             </kbd>
             記事
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <kbd className="rounded border border-border bg-card px-1.5 py-0.5 font-sans text-[10px] font-semibold text-foreground">
+              G
+            </kbd>
+            目標
           </span>
           <span className="inline-flex items-center gap-1">
             <kbd className="rounded border border-border bg-card px-1.5 py-0.5 font-sans text-[10px] font-semibold text-foreground">

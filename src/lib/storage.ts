@@ -15,13 +15,14 @@ import type {
   RestDayInfo,
   SyncConfig,
   TodoItem,
+  VacationGoal,
   WinterCheckData,
   WinterCheckSettings,
 } from '@/types/wintercheck'
 
 export const DATA_STORAGE_KEY = 'wintercheck_data_v1'
 export const SYNC_STORAGE_KEY = 'wintercheck_sync_v1'
-export const CURRENT_SCHEMA_VERSION = 2
+export const CURRENT_SCHEMA_VERSION = 3
 
 export function createEmptyDayRecord(): DayRecord {
   return { completedHabits: [], todos: [], note: '' }
@@ -33,6 +34,21 @@ export function isRecordEmpty(record: DayRecord): boolean {
     record.todos.length === 0 &&
     !(record.note && record.note.trim().length > 0)
   )
+}
+
+export function createDefaultGoals(): VacationGoal[] {
+  return [
+    {
+      id: 'g_1',
+      title: '完成我的網頁設計',
+      tag: '專案',
+      note: '規劃版面、完成開發並部署上線',
+      current: 0,
+      target: 1,
+      unit: '項',
+      done: false,
+    },
+  ]
 }
 
 export function createDefaultData(): WinterCheckData {
@@ -55,6 +71,7 @@ export function createDefaultData(): WinterCheckData {
       { id: 'h_3', title: '背單字', tag: '語言', active: true },
       { id: 'h_4', title: '運動 30 分鐘', tag: '健康', active: true },
     ],
+    goals: createDefaultGoals(),
     records: {},
   }
 }
@@ -136,6 +153,38 @@ export function validateAndNormalizeData(raw: unknown): WinterCheckData | null {
     })
   }
 
+  const goals: VacationGoal[] = []
+  if (Array.isArray(obj.goals)) {
+    for (const item of obj.goals) {
+      if (!item || typeof item !== 'object') continue
+      const g = item as Record<string, unknown>
+      if (typeof g.id !== 'string' || typeof g.title !== 'string' || !g.title.trim()) continue
+      const target =
+        typeof g.target === 'number' && Number.isFinite(g.target) && g.target >= 1
+          ? Math.round(g.target)
+          : 1
+      const rawCurrent =
+        typeof g.current === 'number' && Number.isFinite(g.current) && g.current >= 0
+          ? Math.round(g.current)
+          : 0
+      const done = typeof g.done === 'boolean' ? g.done : rawCurrent >= target
+      const current = done ? Math.max(rawCurrent, target) : Math.min(rawCurrent, target)
+      const note = typeof g.note === 'string' && g.note.trim() ? g.note.trim() : undefined
+      goals.push({
+        id: g.id,
+        title: g.title.trim(),
+        tag: typeof g.tag === 'string' && g.tag.trim() ? g.tag.trim() : '專案',
+        ...(note ? { note } : {}),
+        current,
+        target,
+        unit: typeof g.unit === 'string' && g.unit.trim() ? g.unit.trim() : '項',
+        done,
+      })
+    }
+  } else if (prevVersion < 3) {
+    goals.push(...createDefaultGoals())
+  }
+
   const records: Record<string, DayRecord> = {}
   if (obj.records && typeof obj.records === 'object' && !Array.isArray(obj.records)) {
     for (const [dateKey, value] of Object.entries(obj.records as Record<string, unknown>)) {
@@ -186,6 +235,7 @@ export function validateAndNormalizeData(raw: unknown): WinterCheckData | null {
       customRestDays,
     },
     habits,
+    goals,
     records,
   }
 }

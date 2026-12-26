@@ -102,6 +102,18 @@ const RecapDialogBody: React.FC<RecapDialogProps> = ({
       ),
     ]
 
+    if (data.goals.length > 0) {
+      lines.push(
+        '',
+        '## 寒假大目標',
+        ...data.goals.map((g) => {
+          const mark = g.done ? 'x' : ' '
+          const prog = g.target > 1 ? `（${g.current}/${g.target} ${g.unit}）` : ''
+          return `- [${mark}] **${g.title}**${prog}${g.note ? ` — ${g.note}` : ''}`
+        }),
+      )
+    }
+
     const notedEntries = allEntries.filter((e) => e.note)
     if (notedEntries.length > 0) {
       lines.push('', '## 記事時間軸')
@@ -242,6 +254,62 @@ const RecapDialogBody: React.FC<RecapDialogProps> = ({
               ))
             )}
           </div>
+
+          {/* Vacation Goals Summary */}
+          {data.goals.length > 0 && (
+            <div className="space-y-2.5">
+              <h4 className="text-xs font-semibold text-muted-foreground">
+                寒假大目標（已完成 {data.goals.filter((g) => g.done).length} / {data.goals.length}）
+              </h4>
+              <div className="space-y-2">
+                {data.goals.map((goal) => {
+                  const pct =
+                    goal.target > 1
+                      ? Math.min(100, Math.round((goal.current / goal.target) * 100))
+                      : goal.done
+                        ? 100
+                        : 0
+                  return (
+                    <div
+                      key={goal.id}
+                      className="flex flex-col gap-1.5 rounded-xl border border-border bg-card px-3.5 py-2.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={cn(
+                              'text-sm font-semibold',
+                              goal.done ? 'text-primary line-through decoration-primary/45' : 'text-foreground',
+                            )}
+                          >
+                            {goal.title}
+                          </span>
+                          <span className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                            {goal.tag}
+                          </span>
+                        </div>
+                        <span className="tabular-nums text-xs font-semibold text-primary">
+                          {goal.target > 1
+                            ? `${goal.current}/${goal.target} ${goal.unit}（${pct}%）`
+                            : goal.done
+                              ? '已完成'
+                              : '進行中'}
+                        </span>
+                      </div>
+                      {goal.target > 1 && (
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                          <div
+                            className="h-full rounded-full bg-primary"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
