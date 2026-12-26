@@ -113,10 +113,21 @@ test.describe('WinterCheck v2 Full E2E', () => {
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'mist')
     await page.screenshot({ path: testInfo.outputPath('wintercheck-mist.png'), fullPage: true })
 
-    // 6. Test past-date backfill switch (#12): disable allowBackfill in Settings, verify 1/15 becomes locked
+    // 6. Test past-date backfill switch (#12) AND one-time GitHub Gist backup guide
     await page.locator('#btn-open-settings').click()
     await page.locator('#setting-allow-backfill').click()
     await page.locator('#btn-save-range').click()
+
+    // Switch to GitHub 備份 tab: no Google Sheets / GAS UI, one-time guide visible on first visit
+    await page.locator('#settings-tab-sync').click()
+    await expect(page.getByText('Google Sheets')).toHaveCount(0)
+    await expect(page.getByText('Apps Script')).toHaveCount(0)
+    await expect(page.locator('#github-gist-guide')).toBeVisible()
+    await page.screenshot({ path: testInfo.outputPath('wintercheck-github-guide.png') })
+
+    // Dismiss one-time guide and verify it disappears immediately
+    await page.locator('#btn-dismiss-gist-guide').click()
+    await expect(page.locator('#github-gist-guide')).toHaveCount(0)
     await page.keyboard.press('Escape')
 
     await page.locator('[data-date="2027-01-15"]').click()
@@ -125,10 +136,15 @@ test.describe('WinterCheck v2 Full E2E', () => {
     await expect(page.locator('#habit-check-h_2')).toHaveAttribute('aria-checked', 'false')
     await expect(page.getByText('過去日期已鎖定')).toBeVisible()
 
-    // 7. Reload and verify theme, notes, goal note/URL, and allowBackfill persist
+    // 7. Reload and verify theme, notes, goal note/URL, allowBackfill, and dismissed guide persist
     await page.reload()
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'mist')
     await expect(goalsCard.getByRole('link', { name: '開啟連結：讀完第 1 本書' })).toBeVisible()
+
+    await page.locator('#btn-open-settings').click()
+    await page.locator('#settings-tab-sync').click()
+    await expect(page.locator('#github-gist-guide')).toHaveCount(0)
+    await page.keyboard.press('Escape')
 
     // 8. Check 1280x800 desktop viewport has no horizontal overflow
     await page.setViewportSize({ width: 1280, height: 800 })

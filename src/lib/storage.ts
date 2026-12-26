@@ -97,12 +97,10 @@ export function createDefaultData(): WinterCheckData {
 
 export function createDefaultSyncConfig(): SyncConfig {
   return {
-    gasUrl: '',
-    autoSyncGas: false,
     githubToken: '',
     gistId: '',
     lastSyncedAt: null,
-    lastSyncProvider: null,
+    gistGuideDismissed: false,
   }
 }
 
@@ -325,15 +323,10 @@ export function loadSyncConfig(): SyncConfig {
     if (!raw) return createDefaultSyncConfig()
     const parsed = JSON.parse(raw) as Partial<SyncConfig>
     return {
-      gasUrl: typeof parsed.gasUrl === 'string' ? parsed.gasUrl : '',
-      autoSyncGas: Boolean(parsed.autoSyncGas),
       githubToken: typeof parsed.githubToken === 'string' ? parsed.githubToken : '',
       gistId: typeof parsed.gistId === 'string' ? parsed.gistId : '',
       lastSyncedAt: typeof parsed.lastSyncedAt === 'string' ? parsed.lastSyncedAt : null,
-      lastSyncProvider:
-        parsed.lastSyncProvider === 'gas' || parsed.lastSyncProvider === 'gist'
-          ? parsed.lastSyncProvider
-          : null,
+      gistGuideDismissed: Boolean(parsed.gistGuideDismissed),
     }
   } catch {
     return createDefaultSyncConfig()

@@ -21,7 +21,7 @@
   - 支援 **燕麥灰（Oatmeal，預設）**、**霧藍（Mist Blue）**、**鼠尾草綠（Sage Green）**、**煙燻粉（Dusty Rose）** 一鍵切換並連動熱力圖與 PWA 主題色。
 - **離線可用 PWA & 備份防呆**
   - 頂部常駐上次備份時間、未備份變更紅點與一鍵快速備份鈕；超過 7 天未備份時自動溫和提醒。
-  - 支援 JSON 匯出／匯入、GitHub Gist 私人備份與 Google Apps Script 選用同步；內建 Web App Manifest 與 Workbox Service Worker 離線快取。
+  - 支援 JSON 匯出／匯入與 GitHub Gist 私人備份（內建一次性 3 步驟設定教學，學會或首次備份完成後永久隱藏）；內建 Web App Manifest 與 Workbox Service Worker 離線快取。
 
 ## 本地開發與驗證
 

@@ -3,9 +3,8 @@ import {
   Check,
   CloudDownload,
   CloudUpload,
-  Code2,
-  Copy,
   Download,
+  ExternalLink,
   RotateCcw,
   Upload,
   X,
@@ -23,11 +22,7 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { useToast } from '@/components/ui/toast-context'
 import { diffDays, formatShortDate } from '@/lib/date'
-import {
-  formatRelativeBackupTime,
-  validateAndNormalizeData,
-} from '@/lib/storage'
-import { GAS_TEMPLATE_CODE } from '@/lib/sync'
+import { formatRelativeBackupTime, validateAndNormalizeData } from '@/lib/storage'
 import {
   THEME_OPTIONS,
   type SyncConfig,
@@ -50,6 +45,9 @@ export type ScheduleSettingsPatch = Pick<
   | 'cnyEndDate'
 >
 
+const GITHUB_NEW_TOKEN_URL =
+  'https://github.com/settings/tokens/new?description=WinterCheck%20Backup&scopes=gist'
+
 interface SettingsDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -65,8 +63,6 @@ interface SettingsDialogProps {
   onImportData: (imported: WinterCheckData) => void
   onResetData: () => void
   onUpdateSyncConfig: (patch: Partial<SyncConfig>) => void
-  onPushGas: () => Promise<void>
-  onPullGas: () => Promise<void>
   onPushGist: () => Promise<void>
   onPullGist: () => Promise<void>
 }
@@ -130,8 +126,6 @@ const SettingsDialogBody: React.FC<
   onExportJson,
   onImportData,
   onUpdateSyncConfig,
-  onPushGas,
-  onPullGas,
   onPushGist,
   onPullGist,
   onRequestReset,
@@ -146,8 +140,6 @@ const SettingsDialogBody: React.FC<
   const [cnyStartDraft, setCnyStartDraft] = React.useState(data.settings.cnyStartDate)
   const [cnyEndDraft, setCnyEndDraft] = React.useState(data.settings.cnyEndDate)
   const [pendingImport, setPendingImport] = React.useState<WinterCheckData | null>(null)
-  const [showGasCode, setShowGasCode] = React.useState(false)
-  const [copiedCode, setCopiedCode] = React.useState(false)
   const fileInputRef = React.useRef<HTMLInputElement>(null)
 
   const durationDays = React.useMemo(() => {
@@ -206,23 +198,12 @@ const SettingsDialogBody: React.FC<
     }
   }
 
-  const handleCopyGasCode = async () => {
-    try {
-      await navigator.clipboard.writeText(GAS_TEMPLATE_CODE)
-      setCopiedCode(true)
-      pushToast({ title: '已複製 Apps Script 範本程式碼', tone: 'success' })
-      window.setTimeout(() => setCopiedCode(false), 2000)
-    } catch {
-      pushToast({ title: '複製失敗，請手動選取程式碼', tone: 'warning' })
-    }
-  }
-
   return (
     <>
       <DialogHeader>
         <DialogTitle>備份與設定</DialogTitle>
         <DialogDescription>
-          調整寒假區間、日期權限與休假規則、淺色主題、JSON 備份或 GitHub 雲端備份。
+          調整寒假區間、日期權限與休假規則、淺色主題，或進行 JSON／GitHub 備份。
         </DialogDescription>
       </DialogHeader>
 
@@ -232,7 +213,7 @@ const SettingsDialogBody: React.FC<
           [
             { id: 'range', label: '規則與外觀' },
             { id: 'backup', label: 'JSON 備份' },
-            { id: 'sync', label: '雲端備份' },
+            { id: 'sync', label: 'GitHub 備份' },
           ] as const
         ).map((item) => (
           <button
@@ -253,10 +234,9 @@ const SettingsDialogBody: React.FC<
         ))}
       </div>
 
-      {/* Tab 1: Range, Permissions (#12), Rest Rules, & Theme (#10) */}
+      {/* Tab 1: Range, Permissions, Rest Rules, & Theme */}
       {tab === 'range' && (
         <div className="max-h-[480px] space-y-4 overflow-y-auto pr-1">
-          {/* Vacation Dates */}
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label htmlFor="setting-start-date" className="text-xs font-semibold text-foreground">
@@ -287,7 +267,6 @@ const SettingsDialogBody: React.FC<
             </div>
           </div>
 
-          {/* Permissions & Rest Day Switches (#12) */}
           <div className="space-y-3 rounded-xl border border-border bg-muted/30 p-4">
             <div className="flex items-center justify-between gap-3">
               <div>
@@ -337,7 +316,10 @@ const SettingsDialogBody: React.FC<
             {skipCnyDraft && (
               <div className="grid gap-3 pt-1 sm:grid-cols-2">
                 <div className="space-y-1">
-                  <label htmlFor="setting-cny-start" className="text-[11px] font-medium text-muted-foreground">
+                  <label
+                    htmlFor="setting-cny-start"
+                    className="text-[11px] font-medium text-muted-foreground"
+                  >
                     過年起始日
                   </label>
                   <DatePicker
@@ -352,7 +334,10 @@ const SettingsDialogBody: React.FC<
                   />
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor="setting-cny-end" className="text-[11px] font-medium text-muted-foreground">
+                  <label
+                    htmlFor="setting-cny-end"
+                    className="text-[11px] font-medium text-muted-foreground"
+                  >
                     過年結束日
                   </label>
                   <DatePicker
@@ -393,7 +378,6 @@ const SettingsDialogBody: React.FC<
             )}
           </div>
 
-          {/* 4 Morandi Light Themes (#10) */}
           <div className="space-y-2 rounded-xl border border-border bg-card p-4">
             <h4 className="text-xs font-bold text-foreground">淺色莫蘭迪主題</h4>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -463,7 +447,7 @@ const SettingsDialogBody: React.FC<
               </span>
             </div>
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-              將目前的寒假區間、休假與權限設定、打卡順序、寒假目標（含備註連結）與每日隨手記匯出為 JSON 檔案（不含同步金鑰）。
+              將目前的寒假區間、休假與權限設定、打卡順序、寒假目標（含備註連結）與每日隨手記匯出為 JSON 檔案（不含 GitHub Token）。
             </p>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
               <span className="tabular-nums text-xs text-muted-foreground">
@@ -530,38 +514,123 @@ const SettingsDialogBody: React.FC<
         </div>
       )}
 
-      {/* Tab 3: Cloud Sync (GitHub Gist Primary + Optional GAS) */}
+      {/* Tab 3: GitHub Gist Private Backup Only + One-Time Dismissible Guide */}
       {tab === 'sync' && (
-        <div className="max-h-[500px] space-y-4 overflow-y-auto pr-1">
-          {/* GitHub Gist */}
-          <div className="space-y-3 rounded-xl border border-border bg-muted/30 p-4">
-            <div>
-              <h4 className="text-sm font-semibold text-foreground">
-                GitHub Gist 私人備份（推薦）
-              </h4>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                填入具備 `gist` 權限的 Personal Access Token（僅存於本機 localStorage，不會寫入匯出檔），即可用頂部快速備份鈕一鍵同步。
-              </p>
+        <div className="space-y-4">
+          {!syncConfig.gistGuideDismissed && (
+            <div
+              id="github-gist-guide"
+              className="space-y-3 rounded-xl border border-primary-border bg-primary-soft/65 p-4"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h4 className="text-sm font-semibold text-foreground">
+                    3 步驟設定 GitHub 私人備份
+                  </h4>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    備份完成或點「我已學會」後，這段教學就會永久隱藏。
+                  </p>
+                </div>
+              </div>
+
+              <ol className="space-y-2 text-xs leading-relaxed text-foreground">
+                <li className="flex gap-2">
+                  <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground">
+                    1
+                  </span>
+                  <span>
+                    點擊{' '}
+                    <a
+                      href={GITHUB_NEW_TOKEN_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-0.5 font-semibold text-primary underline underline-offset-2"
+                    >
+                      前往 GitHub 建立 Token
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                    （已自動勾選 <code className="rounded bg-card px-1 py-0.5">gist</code> 權限），選好效期後按{' '}
+                    <strong>Generate token</strong> 並複製 <code className="rounded bg-card px-1 py-0.5">ghp_...</code>。
+                  </span>
+                </li>
+                <li className="flex gap-2">
+                  <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground">
+                    2
+                  </span>
+                  <span>
+                    把 Token 貼到下方欄位，<strong>Gist ID 先留空</strong>，點「<strong>備份至 Gist</strong>」就會自動建立私人（Secret）Gist 並填回 Gist ID。
+                  </span>
+                </li>
+                <li className="flex gap-2">
+                  <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground">
+                    3
+                  </span>
+                  <span>
+                    以後點頂部雲朵鈕即可一鍵備份；換電腦或清快取時，貼上同一組 Token 與 Gist ID 按「<strong>從 Gist 還原</strong>」就能找回全部紀錄。
+                  </span>
+                </li>
+              </ol>
+
+              <div className="flex justify-end pt-1">
+                <Button
+                  id="btn-dismiss-gist-guide"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onUpdateSyncConfig({ gistGuideDismissed: true })}
+                >
+                  <Check className="h-3.5 w-3.5 text-primary" />
+                  我已學會，不再顯示
+                </Button>
+              </div>
             </div>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <input
-                id="input-gist-token"
-                type="password"
-                value={syncConfig.githubToken}
-                onChange={(e) => onUpdateSyncConfig({ githubToken: e.target.value })}
-                placeholder="Personal Access Token (gist)"
-                className="h-9 w-full rounded-lg border border-input bg-card px-3 text-xs text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/25"
-              />
-              <input
-                id="input-gist-id"
-                type="text"
-                value={syncConfig.gistId}
-                onChange={(e) => onUpdateSyncConfig({ gistId: e.target.value })}
-                placeholder="Gist ID（留空將自動建立新 Gist）"
-                className="h-9 w-full rounded-lg border border-input bg-card px-3 text-xs text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/25"
-              />
+          )}
+
+          {/* GitHub Gist Form */}
+          <div className="space-y-3 rounded-xl border border-border bg-card p-4">
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="text-sm font-semibold text-foreground">GitHub Gist 私人備份</h4>
+              <span className="tabular-nums text-[11px] text-muted-foreground">
+                上次備份：{formatRelativeBackupTime(data.settings.lastBackupAt)}
+              </span>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <p className="text-xs text-muted-foreground">
+              Token 僅儲存於本機瀏覽器 localStorage，不會寫入任何備份檔。
+            </p>
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              <div className="space-y-1">
+                <label
+                  htmlFor="input-gist-token"
+                  className="text-[11px] font-medium text-muted-foreground"
+                >
+                  Personal Access Token（需含 gist）
+                </label>
+                <input
+                  id="input-gist-token"
+                  type="password"
+                  value={syncConfig.githubToken}
+                  onChange={(e) => onUpdateSyncConfig({ githubToken: e.target.value })}
+                  placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
+                  className="h-9 w-full rounded-lg border border-input bg-card px-3 text-xs text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/25"
+                />
+              </div>
+              <div className="space-y-1">
+                <label
+                  htmlFor="input-gist-id"
+                  className="text-[11px] font-medium text-muted-foreground"
+                >
+                  Gist ID（首次留空會自動建立）
+                </label>
+                <input
+                  id="input-gist-id"
+                  type="text"
+                  value={syncConfig.gistId}
+                  onChange={(e) => onUpdateSyncConfig({ gistId: e.target.value })}
+                  placeholder="自動產生或貼上既有 Gist ID"
+                  className="h-9 w-full rounded-lg border border-input bg-card px-3 text-xs text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/25"
+                />
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2 pt-1">
               <Button
                 size="sm"
                 disabled={isSyncing || !syncConfig.githubToken.trim()}
@@ -578,83 +647,6 @@ const SettingsDialogBody: React.FC<
               >
                 <CloudDownload className="h-3.5 w-3.5" />
                 從 Gist 還原
-              </Button>
-            </div>
-          </div>
-
-          {/* Google Sheets + GAS (Optional) */}
-          <div className="space-y-3 rounded-xl border border-border bg-card p-4">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h4 className="text-sm font-semibold text-foreground">
-                  Google Sheets + Apps Script（選用）
-                </h4>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  若想同步到 Google 試算表，可貼上部署好的 Web App 網址。
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowGasCode((v) => !v)}
-                className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-[11px] font-medium text-muted-foreground hover:text-foreground"
-              >
-                <Code2 className="h-3.5 w-3.5" />
-                {showGasCode ? '收合範本' : 'Code.gs 範本'}
-              </button>
-            </div>
-
-            {showGasCode && (
-              <div className="relative overflow-hidden rounded-lg border border-border bg-[#222423] p-3">
-                <button
-                  type="button"
-                  onClick={handleCopyGasCode}
-                  className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-md bg-white/12 px-2 py-1 text-[11px] font-medium text-white hover:bg-white/20"
-                >
-                  {copiedCode ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-                  {copiedCode ? '已複製' : '複製'}
-                </button>
-                <pre className="max-h-40 overflow-auto pr-14 text-[11px] leading-relaxed text-[#e4ece7]">
-                  <code>{GAS_TEMPLATE_CODE}</code>
-                </pre>
-              </div>
-            )}
-
-            <input
-              id="input-gas-url"
-              type="url"
-              value={syncConfig.gasUrl}
-              onChange={(e) => onUpdateSyncConfig({ gasUrl: e.target.value })}
-              placeholder="https://script.google.com/macros/s/.../exec"
-              className="h-9 w-full rounded-lg border border-input bg-card px-3 text-xs text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/25"
-            />
-
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs text-muted-foreground">資料變更時自動同步至試算表</span>
-              <Switch
-                checked={syncConfig.autoSyncGas}
-                ariaLabel="資料變更時自動同步至試算表"
-                onCheckedChange={(checked) => onUpdateSyncConfig({ autoSyncGas: checked })}
-              />
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              <Button
-                size="sm"
-                variant="soft"
-                disabled={isSyncing || !syncConfig.gasUrl.trim()}
-                onClick={() => void onPushGas()}
-              >
-                <CloudUpload className="h-3.5 w-3.5" />
-                上傳至試算表
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={isSyncing || !syncConfig.gasUrl.trim()}
-                onClick={() => void onPullGas()}
-              >
-                <CloudDownload className="h-3.5 w-3.5" />
-                從試算表拉取
               </Button>
             </div>
           </div>

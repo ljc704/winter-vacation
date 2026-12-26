@@ -36,7 +36,7 @@ import {
   saveSyncConfig,
   saveUnsyncedFlag,
 } from '@/lib/storage'
-import { pullFromGas, pullFromGist, pushToGas, pushToGist } from '@/lib/sync'
+import { pullFromGist, pushToGist } from '@/lib/sync'
 import { createId } from '@/lib/utils'
 import {
   THEME_OPTIONS,
@@ -71,7 +71,6 @@ function WinterCheckApp() {
   const todoInputRef = React.useRef<HTMLInputElement>(null)
   const backlogInputRef = React.useRef<HTMLInputElement>(null)
   const noteInputRef = React.useRef<HTMLTextAreaElement>(null)
-  const isFirstRenderRef = React.useRef(true)
   const overdueToastShownRef = React.useRef(false)
 
   const pwa = usePwa({
@@ -130,38 +129,6 @@ function WinterCheckApp() {
     },
     [],
   )
-
-  // Optional debounced auto-sync to Google Apps Script
-  React.useEffect(() => {
-    if (isFirstRenderRef.current) {
-      isFirstRenderRef.current = false
-      return
-    }
-    if (!syncConfig.autoSyncGas || !syncConfig.gasUrl.trim()) return
-
-    const timer = window.setTimeout(async () => {
-      setSyncState('syncing')
-      try {
-        await pushToGas(syncConfig.gasUrl, data)
-        const nowIso = new Date().toISOString()
-        setSyncConfig((prev) => ({
-          ...prev,
-          lastSyncedAt: nowIso,
-          lastSyncProvider: 'gas',
-        }))
-        setData((prev) => ({
-          ...prev,
-          settings: { ...prev.settings, lastBackupAt: nowIso },
-        }))
-        setHasUnsyncedChanges(false)
-        setSyncState('synced')
-      } catch {
-        setSyncState('error')
-      }
-    }, 1500)
-
-    return () => window.clearTimeout(timer)
-  }, [data, syncConfig.autoSyncGas, syncConfig.gasUrl])
 
   const overview = React.useMemo(() => computeVacationOverview(data), [data])
 
@@ -644,58 +611,6 @@ function WinterCheckApp() {
     pushToast({ title: '已重置為預設資料', tone: 'info' })
   }, [pushToast, selectDate])
 
-  const handlePushGas = React.useCallback(async () => {
-    setSyncState('syncing')
-    try {
-      const nowIso = new Date().toISOString()
-      const snapshot: WinterCheckData = {
-        ...data,
-        settings: { ...data.settings, lastBackupAt: nowIso },
-      }
-      await pushToGas(syncConfig.gasUrl, snapshot)
-      setData(snapshot)
-      setSyncConfig((prev) => ({
-        ...prev,
-        lastSyncedAt: nowIso,
-        lastSyncProvider: 'gas',
-      }))
-      setHasUnsyncedChanges(false)
-      setSyncState('synced')
-      pushToast({ title: '已同步上傳至 Google 試算表', tone: 'success' })
-    } catch (err) {
-      setSyncState('error')
-      pushToast({
-        title: 'GAS 上傳失敗',
-        description: err instanceof Error ? err.message : '請確認網址與部署權限',
-        tone: 'error',
-      })
-    }
-  }, [data, pushToast, syncConfig.gasUrl])
-
-  const handlePullGas = React.useCallback(async () => {
-    setSyncState('syncing')
-    try {
-      const remote = await pullFromGas(syncConfig.gasUrl)
-      setData(remote)
-      selectDate(getTodayStr())
-      setSyncConfig((prev) => ({
-        ...prev,
-        lastSyncedAt: new Date().toISOString(),
-        lastSyncProvider: 'gas',
-      }))
-      setHasUnsyncedChanges(false)
-      setSyncState('synced')
-      pushToast({ title: '已從 Google 試算表拉取最新資料', tone: 'success' })
-    } catch (err) {
-      setSyncState('error')
-      pushToast({
-        title: 'GAS 拉取失敗',
-        description: err instanceof Error ? err.message : '請確認網址與資料格式',
-        tone: 'error',
-      })
-    }
-  }, [pushToast, selectDate, syncConfig.gasUrl])
-
   const handlePushGist = React.useCallback(async () => {
     setSyncState('syncing')
     try {
@@ -710,7 +625,7 @@ function WinterCheckApp() {
         ...prev,
         gistId,
         lastSyncedAt: nowIso,
-        lastSyncProvider: 'gist',
+        gistGuideDismissed: true,
       }))
       setHasUnsyncedChanges(false)
       setSyncState('synced')
@@ -738,7 +653,7 @@ function WinterCheckApp() {
       setSyncConfig((prev) => ({
         ...prev,
         lastSyncedAt: new Date().toISOString(),
-        lastSyncProvider: 'gist',
+        gistGuideDismissed: true,
       }))
       setHasUnsyncedChanges(false)
       setSyncState('synced')
@@ -931,8 +846,6 @@ function WinterCheckApp() {
         onImportData={handleImportData}
         onResetData={handleResetData}
         onUpdateSyncConfig={(patch) => setSyncConfig((prev) => ({ ...prev, ...patch }))}
-        onPushGas={handlePushGas}
-        onPullGas={handlePullGas}
         onPushGist={handlePushGist}
         onPullGist={handlePullGist}
       />

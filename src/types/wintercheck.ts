@@ -92,12 +92,10 @@ export interface WinterCheckData {
 }
 
 export interface SyncConfig {
-  gasUrl: string
-  autoSyncGas: boolean
   githubToken: string
   gistId: string
   lastSyncedAt: string | null
-  lastSyncProvider: 'gas' | 'gist' | null
+  gistGuideDismissed: boolean
 }
 
 export type SyncState = 'local' | 'syncing' | 'synced' | 'error'
