@@ -80,8 +80,13 @@ test.describe('WinterCheck E2E', () => {
     await page.getByRole('button', { name: '2 月', exact: true }).click()
     await expect(page.getByRole('heading', { name: /202\d 年 2 月/ })).toBeVisible()
 
-    // 6. Test Manage Habits dialog (custom Select + zero native controls)
+    // 6. Test Manage Habits dialog (centered animation without jump, custom Select + zero native controls)
     await page.locator('#btn-manage-habits').click()
+    const dialogEl = page.getByRole('dialog')
+    await expect(dialogEl).toBeVisible()
+    const midBox = await dialogEl.boundingBox()
+    expect(midBox).not.toBeNull()
+    expect(Math.abs(midBox!.x + midBox!.width / 2 - 720)).toBeLessThan(8)
     await expect(page.getByRole('heading', { name: '管理固定打卡項目' })).toBeVisible()
     expect(await page.locator('input[type="checkbox"], input[type="date"], select').count()).toBe(0)
 

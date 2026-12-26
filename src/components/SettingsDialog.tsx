@@ -47,12 +47,52 @@ interface SettingsDialogProps {
 }
 
 export const SettingsDialog: React.FC<SettingsDialogProps> = (props) => {
-  if (!props.open) return null
-  return <SettingsDialogInner key={`${props.initialTab}-${props.data.settings.startDate}-${props.data.settings.endDate}`} {...props} />
+  const [confirmResetOpen, setConfirmResetOpen] = React.useState(false)
+  return (
+    <>
+      <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+        <DialogContent className="max-w-xl">
+          <SettingsDialogBody
+            key={`${props.initialTab}-${props.data.settings.startDate}-${props.data.settings.endDate}`}
+            {...props}
+            onRequestReset={() => setConfirmResetOpen(true)}
+          />
+        </DialogContent>
+      </Dialog>
+
+      {/* Custom Reset Confirmation Modal */}
+      <Dialog open={confirmResetOpen} onOpenChange={setConfirmResetOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>確認重置所有本機資料？</DialogTitle>
+            <DialogDescription>
+              此操作會清除瀏覽器中所有打卡與待辦紀錄，建議先匯出 JSON 備份。確定要繼續嗎？
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmResetOpen(false)}>
+              取消
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                props.onResetData()
+                setConfirmResetOpen(false)
+                props.onOpenChange(false)
+              }}
+            >
+              確認重置
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  )
 }
 
-const SettingsDialogInner: React.FC<SettingsDialogProps> = ({
-  open,
+const SettingsDialogBody: React.FC<
+  SettingsDialogProps & { onRequestReset: () => void }
+> = ({
   onOpenChange,
   initialTab,
   data,
@@ -60,19 +100,18 @@ const SettingsDialogInner: React.FC<SettingsDialogProps> = ({
   isSyncing,
   onUpdateRange,
   onImportData,
-  onResetData,
   onUpdateSyncConfig,
   onPushGas,
   onPullGas,
   onPushGist,
   onPullGist,
+  onRequestReset,
 }) => {
   const { pushToast } = useToast()
   const [tab, setTab] = React.useState<SettingsTab>(initialTab)
   const [startDraft, setStartDraft] = React.useState(data.settings.startDate)
   const [endDraft, setEndDraft] = React.useState(data.settings.endDate)
   const [pendingImport, setPendingImport] = React.useState<WinterCheckData | null>(null)
-  const [confirmResetOpen, setConfirmResetOpen] = React.useState(false)
   const [showGasCode, setShowGasCode] = React.useState(false)
   const [copiedCode, setCopiedCode] = React.useState(false)
   const fileInputRef = React.useRef<HTMLInputElement>(null)
@@ -140,8 +179,6 @@ const SettingsDialogInner: React.FC<SettingsDialogProps> = ({
 
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-xl">
           <DialogHeader>
             <DialogTitle>備份與設定</DialogTitle>
             <DialogDescription>
@@ -232,7 +269,7 @@ const SettingsDialogInner: React.FC<SettingsDialogProps> = ({
                 <Button
                   variant="destructiveSoft"
                   size="sm"
-                  onClick={() => setConfirmResetOpen(true)}
+                  onClick={onRequestReset}
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   重置
@@ -459,35 +496,6 @@ const SettingsDialogInner: React.FC<SettingsDialogProps> = ({
               關閉
             </Button>
           </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Custom Reset Confirmation Modal */}
-      <Dialog open={confirmResetOpen} onOpenChange={setConfirmResetOpen}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>確認重置所有本機資料？</DialogTitle>
-            <DialogDescription>
-              此操作會清除瀏覽器中所有打卡與待辦紀錄，建議先匯出 JSON 備份。確定要繼續嗎？
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirmResetOpen(false)}>
-              取消
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => {
-                onResetData()
-                setConfirmResetOpen(false)
-                onOpenChange(false)
-              }}
-            >
-              確認重置
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </>
   )
 }

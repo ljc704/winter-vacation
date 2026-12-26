@@ -110,38 +110,30 @@
 }
 
 /* Custom animated SVG checkbox */
-@keyframes checkDraw {
-  from {
-    stroke-dashoffset: 24;
-  }
-  to {
-    stroke-dashoffset: 0;
-  }
+.checkbox-stroke {
+  stroke-dasharray: 1;
+  transition:
+    stroke-dashoffset 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 140ms ease-out;
 }
 
-@keyframes checkPop {
-  0% {
-    transform: scale(0.9);
-  }
-  55% {
-    transform: scale(1.09);
-  }
-  100% {
-    transform: scale(1);
-  }
-}
-
-.checkbox-pop {
-  animation: checkPop 240ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.checkbox-path {
-  stroke-dasharray: 24;
+.checkbox-stroke[data-checked="true"] {
   stroke-dashoffset: 0;
-  animation: checkDraw 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  opacity: 1;
+  transition:
+    stroke-dashoffset 210ms cubic-bezier(0.22, 1, 0.36, 1) 25ms,
+    opacity 100ms ease-out;
 }
 
-/* Radix Dialog / Popover / Select animations */
+.checkbox-stroke[data-checked="false"] {
+  stroke-dashoffset: 1;
+  opacity: 0;
+}
+
+/* Radix Dialog / Popover / Select / Tooltip animations
+ * Note: Tailwind v4 uses individual `translate` property for `-translate-x-1/2 -translate-y-1/2`.
+ * Keep keyframes strictly on `transform` (without repeating `-50%`) so modals never double-translate.
+ */
 @keyframes overlayShow {
   from {
     opacity: 0;
@@ -151,21 +143,19 @@
   }
 }
 
-@keyframes contentShow {
+@keyframes overlayHide {
   from {
-    opacity: 0;
-    transform: translate(-50%, -48%) scale(0.96);
+    opacity: 1;
   }
   to {
-    opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
+    opacity: 0;
   }
 }
 
-@keyframes popoverShow {
+@keyframes contentShow {
   from {
     opacity: 0;
-    transform: translateY(-4px) scale(0.98);
+    transform: translateY(8px) scale(0.965);
   }
   to {
     opacity: 1;
@@ -173,10 +163,43 @@
   }
 }
 
+@keyframes contentHide {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.975);
+  }
+}
+
+@keyframes floatingShow {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes floatingHide {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
 @keyframes toastIn {
   from {
     opacity: 0;
-    transform: translateX(18px) scale(0.97);
+    transform: translateX(14px) scale(0.97);
   }
   to {
     opacity: 1;
@@ -184,35 +207,48 @@
   }
 }
 
-@keyframes panelFade {
-  from {
-    opacity: 0.45;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+.dialog-overlay[data-state="open"] {
+  animation: overlayShow 160ms ease-out forwards;
 }
 
-.dialog-overlay[data-state="open"] {
-  animation: overlayShow 160ms ease-out;
+.dialog-overlay[data-state="closed"] {
+  animation: overlayHide 120ms ease-in forwards;
 }
 
 .dialog-content[data-state="open"] {
-  animation: contentShow 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: contentShow 190ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-.popover-content[data-state="open"] {
-  animation: popoverShow 140ms cubic-bezier(0.22, 1, 0.36, 1);
+.dialog-content[data-state="closed"] {
+  animation: contentHide 120ms ease-in forwards;
+}
+
+.popover-content {
+  transform-origin: var(--radix-popover-content-transform-origin, top center);
+}
+
+.select-content {
+  transform-origin: var(--radix-select-content-transform-origin, top center);
+}
+
+.tooltip-content {
+  transform-origin: var(--radix-tooltip-content-transform-origin, bottom center);
+}
+
+.popover-content[data-state="open"],
+.select-content[data-state="open"],
+.tooltip-content[data-state="open"] {
+  animation: floatingShow 150ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.popover-content[data-state="closed"],
+.select-content[data-state="closed"],
+.tooltip-content[data-state="closed"] {
+  animation: floatingHide 100ms ease-in forwards;
 }
 
 .toast-item {
-  animation: toastIn 220ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.panel-enter {
-  animation: panelFade 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: toastIn 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 /* Subtle custom scrollbar */
@@ -235,13 +271,13 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .checkbox-pop,
-  .checkbox-path,
+  .checkbox-stroke,
   .dialog-overlay,
   .dialog-content,
   .popover-content,
-  .toast-item,
-  .panel-enter {
+  .select-content,
+  .tooltip-content,
+  .toast-item {
     animation: none !important;
     transition: none !important;
   }

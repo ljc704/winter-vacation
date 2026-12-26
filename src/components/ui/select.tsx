@@ -37,7 +37,7 @@ const SelectContent = React.forwardRef<
       position={position}
       sideOffset={6}
       className={cn(
-        'popover-content surface-popover z-[70] max-h-64 min-w-[8rem] overflow-hidden rounded-xl p-1',
+        'select-content surface-popover z-[70] max-h-64 min-w-[8rem] overflow-hidden rounded-xl p-1',
         position === 'popper' && 'min-w-[var(--radix-select-trigger-width)]',
         className,
       )}

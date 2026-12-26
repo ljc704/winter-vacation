@@ -88,9 +88,8 @@ export const DailyPanel: React.FC<DailyPanelProps> = ({
 
   return (
     <aside
-      key={selectedDate}
       aria-label="當日清單與打卡區"
-      className="surface-card panel-enter flex flex-col gap-6 rounded-2xl p-5 sm:p-6"
+      className="surface-card flex flex-col gap-6 rounded-2xl p-5 sm:p-6"
     >
       {/* Selected Date Header & Progress */}
       <div className="flex flex-col gap-4 border-b border-border pb-5">
@@ -222,7 +221,7 @@ export const DailyPanel: React.FC<DailyPanelProps> = ({
                   data-habit-id={habit.id}
                   onClick={() => onToggleHabit(habit.id)}
                   className={cn(
-                    'group flex cursor-pointer items-center gap-3.5 rounded-xl border px-3.5 py-3 transition-all duration-150 select-none',
+                    'group flex cursor-pointer items-center gap-3.5 rounded-xl border px-3.5 py-3 transition-[background-color,border-color] duration-150 ease-out select-none',
                     checked
                       ? 'border-primary-border bg-primary-soft/85'
                       : 'border-border bg-card hover:border-[#cdd7ca] hover:bg-[#fafbf9]',

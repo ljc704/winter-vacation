@@ -20,16 +20,10 @@ export const CustomCheckbox: React.FC<CustomCheckboxProps> = ({
   disabled = false,
   className,
 }) => {
-  const [animKey, setAnimKey] = React.useState(0)
-
   const handleToggle = (e: React.MouseEvent | React.KeyboardEvent) => {
     e.stopPropagation()
     if (disabled) return
-    const next = !checked
-    if (next) {
-      setAnimKey((k) => k + 1)
-    }
-    onCheckedChange(next)
+    onCheckedChange(!checked)
   }
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -54,18 +48,16 @@ export const CustomCheckbox: React.FC<CustomCheckboxProps> = ({
       onClick={handleToggle}
       onKeyDown={handleKeyDown}
       className={cn(
-        'relative inline-flex shrink-0 items-center justify-center border-[1.75px] transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-1',
+        'relative inline-flex shrink-0 items-center justify-center border-[1.75px] transition-[background-color,border-color,box-shadow,transform] duration-150 ease-out active:scale-[0.9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-1',
         boxClass,
         checked
           ? 'border-primary bg-primary text-primary-foreground shadow-[0_2px_8px_-2px_rgba(47,111,94,0.45)]'
           : 'border-[#c5cec1] bg-card hover:border-primary/70 hover:bg-primary-soft/50',
-        checked && animKey > 0 && 'checkbox-pop',
         disabled && 'cursor-not-allowed opacity-45',
         className,
       )}
     >
       <svg
-        key={animKey}
         width={svgSize}
         height={svgSize}
         viewBox="0 0 16 16"
@@ -73,16 +65,16 @@ export const CustomCheckbox: React.FC<CustomCheckboxProps> = ({
         aria-hidden="true"
         className="overflow-visible"
       >
-        {checked && (
-          <path
-            d="M3 8.5L6.4 11.8L13.2 4.6"
-            stroke="currentColor"
-            strokeWidth="2.4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="checkbox-path"
-          />
-        )}
+        <path
+          d="M3 8.5L6.4 11.8L13.2 4.6"
+          pathLength={1}
+          stroke="currentColor"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          data-checked={checked}
+          className="checkbox-stroke"
+        />
       </svg>
     </button>
   )

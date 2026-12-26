@@ -187,7 +187,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
               aria-pressed={isSelected}
               onClick={() => onSelectDate(cell.dateStr)}
               className={cn(
-                'group relative flex min-h-[74px] flex-col justify-between rounded-xl border p-2 text-left transition-all duration-150 sm:min-h-[84px] sm:p-2.5',
+                'group relative flex min-h-[74px] flex-col justify-between rounded-xl border p-2 text-left transition-[background-color,border-color,box-shadow,opacity] duration-150 ease-out sm:min-h-[84px] sm:p-2.5',
                 surfaceTone,
                 isSelected &&
                   'z-10 border-primary bg-card ring-2 ring-primary/35 shadow-[0_6px_18px_-10px_rgba(47,111,94,0.45)] opacity-100',
