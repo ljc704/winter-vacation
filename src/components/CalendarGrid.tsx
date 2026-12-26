@@ -1,5 +1,12 @@
 import * as React from 'react'
-import { CalendarCheck2, ChevronLeft, ChevronRight, Coffee, Flag, NotebookPen } from 'lucide-react'
+import {
+  CalendarCheck2,
+  ChevronLeft,
+  ChevronRight,
+  Coffee,
+  Flag,
+  NotebookPen,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   WEEKDAY_HEADERS_ZH,
@@ -100,7 +107,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
                   'tabular-nums h-8 rounded-lg px-3 text-xs font-semibold transition-[color,background-color] duration-150',
                   active
                     ? 'bg-primary text-primary-foreground shadow-xs'
-                    : 'bg-muted text-muted-foreground hover:bg-[#e3e8e0] hover:text-foreground',
+                    : 'bg-muted text-muted-foreground hover:bg-accent hover:text-foreground',
                 )}
               >
                 {m.shortLabel}
@@ -118,12 +125,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
             <CalendarCheck2 className="h-3.5 w-3.5 text-primary" />
             今天
           </Button>
-          <Button
-            id="btn-jump-start"
-            variant="outline"
-            size="sm"
-            onClick={onJumpToStart}
-          >
+          <Button id="btn-jump-start" variant="outline" size="sm" onClick={onJumpToStart}>
             <Flag className="h-3.5 w-3.5 text-primary" />
             起始日 {formatShortDate(startDate)}
           </Button>
@@ -137,7 +139,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
             key={day}
             className={cn(
               'py-1 text-center text-xs font-semibold tracking-wide',
-              idx === 0 || idx === 6 ? 'text-[#8c9690]' : 'text-muted-foreground',
+              idx === 0 || idx === 6 ? 'text-muted-foreground/75' : 'text-muted-foreground',
             )}
           >
             {day}
@@ -171,45 +173,25 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
             if (isCnyRest) {
               surfaceTone = 'bg-[#fdf4f1] border-[#efd6ce] hover:bg-[#faeae5]'
             } else if (stats.isRestDay && inVacation) {
-              surfaceTone = 'bg-[#f4f5f2] border-[#e2e5df] hover:bg-[#ebede8]'
-            } else if (stats.status === 'complete') {
-              surfaceTone = 'bg-[#e3f0ea] border-[#bdd8cc] hover:bg-[#d8e9e1]'
-            } else if (stats.status === 'partial') {
-              surfaceTone = 'bg-[#fbf4e4] border-[#ebd4a6] hover:bg-[#f7eccf]'
-            } else if (inVacation) {
-              surfaceTone = 'bg-[#f2f6f3] border-[#dde6df] hover:bg-[#e8f0eb]'
+              surfaceTone = 'bg-muted/65 border-border/80 hover:bg-muted'
+            } else if (!stats.isRestDay && (inVacation || stats.completedHabitsCount > 0)) {
+              surfaceTone = `heat-cell-${stats.heatmapLevel}`
             } else {
-              surfaceTone = 'bg-[#fafbf9] border-[#ecefe9] hover:bg-muted/70'
+              surfaceTone = 'bg-card/60 border-border/55 hover:bg-muted/60'
             }
           } else {
             surfaceTone = inVacation
-              ? 'bg-[#f4f7f5]/60 border-dashed border-[#e1e7e1] opacity-55 hover:opacity-85'
+              ? 'bg-muted/35 border-dashed border-border/70 opacity-55 hover:opacity-85'
               : 'bg-transparent border-transparent opacity-40 hover:opacity-75'
           }
-
-          const dotClass = isCnyRest
-            ? 'bg-[#c96a56]'
-            : stats.isRestDay
-              ? stats.bonusHabitsCount > 0
-                ? 'bg-primary'
-                : 'bg-[#bfc6bd]'
-              : stats.status === 'complete'
-                ? 'bg-primary'
-                : stats.status === 'partial'
-                  ? 'bg-amber'
-                  : inVacation
-                    ? 'bg-[#c9d4cb]'
-                    : 'bg-transparent'
 
           const barColor = stats.isRestDay
             ? stats.bonusHabitsCount > 0
               ? 'bg-primary/70'
               : 'bg-transparent'
-            : stats.status === 'complete'
+            : stats.heatmapLevel > 0
               ? 'bg-primary'
-              : stats.status === 'partial'
-                ? 'bg-amber'
-                : 'bg-transparent'
+              : 'bg-transparent'
 
           const barWidth = stats.isRestDay
             ? stats.bonusHabitsCount > 0
@@ -231,19 +213,20 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
               type="button"
               data-date={cell.dateStr}
               data-rest={stats.isRestDay ? (stats.restReason ?? 'rest') : 'false'}
+              data-heat={stats.isRestDay ? 'rest' : String(stats.heatmapLevel)}
               aria-label={`${formatZhFullDate(cell.dateStr)}${inVacation ? '（寒假期間）' : ''}${ariaStatus}${
-                stats.hasNote ? '，有記事' : ''
-              }`}
+                stats.totalTodosCount > 0 ? `，有 ${stats.totalTodosCount} 項待辦` : ''
+              }${stats.hasNote ? '，有記事' : ''}`}
               aria-pressed={isSelected}
               onClick={() => onSelectDate(cell.dateStr)}
               className={cn(
                 'group relative flex min-h-[76px] flex-col justify-between rounded-xl border p-2 text-left transition-[background-color,border-color,box-shadow,opacity] duration-150 ease-out sm:min-h-[86px] sm:p-2.5',
                 surfaceTone,
                 isSelected &&
-                  'z-10 border-primary bg-card ring-2 ring-primary/35 shadow-[0_6px_18px_-10px_rgba(47,111,94,0.45)] opacity-100',
+                  'z-10 border-primary bg-card ring-2 ring-primary/35 shadow-[0_6px_18px_-10px_rgba(30,30,30,0.22)] opacity-100',
               )}
             >
-              {/* Top row: day number + holiday/range markers */}
+              {/* Top row: day number + non-wrapping holiday/range badges */}
               <div className="flex w-full items-start justify-between gap-1">
                 <span
                   className={cn(
@@ -273,47 +256,51 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
                   {!isCnyRest && isCustomRest && (
                     <span
                       title="臨時休假"
-                      className="inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded bg-[#e6ece8] text-[#4c625a]"
+                      className="inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded bg-muted text-muted-foreground"
                     >
                       <Coffee className="h-2.5 w-2.5" aria-hidden="true" />
                     </span>
                   )}
                   {!isCnyRest && !isCustomRest && stats.isRestDay && inVacation && (
-                    <span className="whitespace-nowrap shrink-0 rounded bg-[#e6e9e3] px-1 py-0.5 text-[10px] font-medium leading-none text-[#6e7772]">
+                    <span className="whitespace-nowrap shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] font-medium leading-none text-muted-foreground">
                       休
                     </span>
                   )}
                   {isStart && (
-                    <span className="whitespace-nowrap shrink-0 rounded bg-primary/12 px-1 py-0.5 text-[10px] font-bold leading-none text-primary">
+                    <span className="whitespace-nowrap shrink-0 rounded bg-primary-soft px-1 py-0.5 text-[10px] font-bold leading-none text-primary">
                       起
                     </span>
                   )}
                   {isEnd && !isStart && !isCnyRest && (
-                    <span className="whitespace-nowrap shrink-0 rounded bg-primary/12 px-1 py-0.5 text-[10px] font-bold leading-none text-primary">
+                    <span className="whitespace-nowrap shrink-0 rounded bg-primary-soft px-1 py-0.5 text-[10px] font-bold leading-none text-primary">
                       迄
                     </span>
                   )}
                   {isToday && !isStart && !isEnd && !isCnyRest && (
-                    <span className="whitespace-nowrap shrink-0 rounded bg-[#dce6e0] px-1 py-0.5 text-[10px] font-bold leading-none text-[#2b4d42]">
+                    <span className="whitespace-nowrap shrink-0 rounded bg-primary-soft px-1 py-0.5 text-[10px] font-bold leading-none text-primary">
                       今
                     </span>
                   )}
                 </div>
               </div>
 
-              {/* Bottom row: status dot / journal indicator / fraction + mini progress bar */}
+              {/* Bottom row: note/todo indicators + fraction + mini progress bar */}
               <div className="mt-2 flex w-full flex-col gap-1.5">
                 <div className="flex items-center justify-between gap-1">
                   <div className="flex items-center gap-1">
-                    <span
-                      className={cn('h-2 w-2 rounded-full transition-colors', dotClass)}
-                      aria-hidden="true"
-                    />
-                    {stats.hasNote && (
-                      <NotebookPen
-                        className="h-3 w-3 text-primary/80"
-                        aria-hidden="true"
+                    {stats.totalTodosCount > 0 && (
+                      <span
+                        title={`當日有 ${stats.totalTodosCount} 項單次待辦`}
+                        className={cn(
+                          'h-2 w-2 rounded-full',
+                          stats.completedTodosCount === stats.totalTodosCount
+                            ? 'bg-primary'
+                            : 'bg-amber',
+                        )}
                       />
+                    )}
+                    {stats.hasNote && (
+                      <NotebookPen className="h-3 w-3 text-primary/85" aria-hidden="true" />
                     )}
                   </div>
 
@@ -333,10 +320,10 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
                       <span
                         className={cn(
                           'tabular-nums text-[10px] font-semibold leading-none',
-                          stats.status === 'complete'
-                            ? 'text-primary'
-                            : stats.status === 'partial'
-                              ? 'text-[#9b6518]'
+                          stats.heatmapLevel === 3
+                            ? 'text-primary font-bold'
+                            : stats.heatmapLevel > 0
+                              ? 'text-foreground/85'
                               : 'text-muted-foreground/75',
                         )}
                       >
@@ -345,9 +332,12 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
                     )
                   )}
                 </div>
-                <div className="h-1 w-full overflow-hidden rounded-full bg-[#dde4dc]/80">
+                <div className="h-1 w-full overflow-hidden rounded-full bg-border/65">
                   <div
-                    className={cn('h-full rounded-full transition-[width,background-color] duration-300', barColor)}
+                    className={cn(
+                      'h-full rounded-full transition-[width,background-color] duration-300',
+                      barColor,
+                    )}
                     style={{ width: `${barWidth}%` }}
                   />
                 </div>
@@ -357,40 +347,40 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
         })}
       </div>
 
-      {/* Legend & Range Summary */}
+      {/* 4-Tier Heatmap Legend & Range Summary */}
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
         <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2 text-xs text-muted-foreground">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-primary" />
-            全完成
+          <span className="inline-flex items-center gap-1">
+            <span>完成度</span>
+            <span className="heat-cell-0 ml-0.5 h-3 w-3 rounded-[3px] border" title="0%" />
+            <span className="heat-cell-1 h-3 w-3 rounded-[3px] border" title="1%–49%" />
+            <span className="heat-cell-2 h-3 w-3 rounded-[3px] border" title="50%–99%" />
+            <span className="heat-cell-3 h-3 w-3 rounded-[3px] border" title="100%" />
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-amber" />
-            部分完成
+            <span className="h-2.5 w-3.5 rounded-sm border border-[#efd6ce] bg-[#fdf4f1]" />
+            春節
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-4 rounded-sm border border-[#e2e5df] bg-[#f4f5f2]" />
-            週末休假
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2 w-2 rounded-full bg-amber" />
+            待辦
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-4 rounded-sm border border-[#efd6ce] bg-[#fdf4f1]" />
-            春節連假
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <NotebookPen className="h-3 w-3 text-primary/80" />
-            有記事
+          <span className="inline-flex items-center gap-1">
+            <NotebookPen className="h-3 w-3 text-primary/85" />
+            隨手記
           </span>
         </div>
 
         <div className="tabular-nums flex flex-wrap items-center gap-3 text-xs font-medium text-muted-foreground">
           <span>
-            全完成 <strong className="text-primary">{overview.completeDays}</strong>/{overview.checkInDays} 天
+            全完成 <strong className="text-primary">{overview.completeDays}</strong>/
+            {overview.checkInDays} 天
           </span>
           <span>
             休假 <strong className="text-foreground">{overview.restDays}</strong> 天
           </span>
           <span>
-            記事 <strong className="text-foreground">{overview.notesCount}</strong> 篇
+            隨手記 <strong className="text-foreground">{overview.notesCount}</strong> 篇
           </span>
         </div>
       </div>

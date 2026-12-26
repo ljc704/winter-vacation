@@ -106,7 +106,10 @@ const RecapDialogBody: React.FC<RecapDialogProps> = ({
       lines.push(
         '',
         '## 寒假目標',
-        ...data.backlogTodos.map((b) => `- [${b.done ? 'x' : ' '}] ${b.title}`),
+        ...data.backlogTodos.map((b) => {
+          const extras = [b.note.trim(), b.url.trim()].filter(Boolean).join(' · ')
+          return `- [${b.done ? 'x' : ' '}] ${b.title}${extras ? `（${extras}）` : ''}`
+        }),
       )
     }
 

@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { arrayMove } from '@dnd-kit/sortable'
 import { CalendarGrid } from '@/components/CalendarGrid'
 import { DailyPanel } from '@/components/DailyPanel'
 import { Header } from '@/components/Header'
@@ -25,20 +26,34 @@ import {
   computeVacationOverview,
   createDefaultData,
   createEmptyDayRecord,
+  exportDataAsJsonFile,
+  isBackupOverdue,
   isRecordEmpty,
   loadData,
   loadSyncConfig,
+  loadUnsyncedFlag,
   saveData,
   saveSyncConfig,
+  saveUnsyncedFlag,
 } from '@/lib/storage'
 import { pullFromGas, pullFromGist, pushToGas, pushToGist } from '@/lib/sync'
 import { createId } from '@/lib/utils'
-import type { Habit, SyncConfig, SyncState, WinterCheckData } from '@/types/wintercheck'
+import {
+  THEME_OPTIONS,
+  type Habit,
+  type SyncConfig,
+  type SyncState,
+  type ThemeId,
+  type WinterCheckData,
+} from '@/types/wintercheck'
 
 function WinterCheckApp() {
   const { pushToast } = useToast()
   const [data, setData] = React.useState<WinterCheckData>(() => loadData())
   const [syncConfig, setSyncConfig] = React.useState<SyncConfig>(() => loadSyncConfig())
+  const [hasUnsyncedChanges, setHasUnsyncedChanges] = React.useState<boolean>(() =>
+    loadUnsyncedFlag(),
+  )
   const [syncState, setSyncState] = React.useState<SyncState>(() =>
     loadSyncConfig().lastSyncedAt ? 'synced' : 'local',
   )
@@ -57,6 +72,7 @@ function WinterCheckApp() {
   const backlogInputRef = React.useRef<HTMLInputElement>(null)
   const noteInputRef = React.useRef<HTMLTextAreaElement>(null)
   const isFirstRenderRef = React.useRef(true)
+  const overdueToastShownRef = React.useRef(false)
 
   const pwa = usePwa({
     onOfflineReady: () => {
@@ -80,6 +96,17 @@ function WinterCheckApp() {
     },
   })
 
+  // Apply Morandi light theme CSS variables + PWA theme-color (#10)
+  React.useEffect(() => {
+    const theme = data.settings.theme
+    document.documentElement.dataset.theme = theme
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+    const themeDef = THEME_OPTIONS.find((t) => t.id === theme)
+    if (meta && themeDef) {
+      meta.content = themeDef.themeColor
+    }
+  }, [data.settings.theme])
+
   // Local-first immediate persistence
   React.useEffect(() => {
     saveData(data)
@@ -88,6 +115,21 @@ function WinterCheckApp() {
   React.useEffect(() => {
     saveSyncConfig(syncConfig)
   }, [syncConfig])
+
+  React.useEffect(() => {
+    saveUnsyncedFlag(hasUnsyncedChanges)
+  }, [hasUnsyncedChanges])
+
+  // Helper to update data and mark local changes as unsynced (#11)
+  const mutateData = React.useCallback(
+    (updater: (prev: WinterCheckData) => WinterCheckData, markDirty = true) => {
+      setData(updater)
+      if (markDirty) {
+        setHasUnsyncedChanges(true)
+      }
+    },
+    [],
+  )
 
   // Optional debounced auto-sync to Google Apps Script
   React.useEffect(() => {
@@ -101,11 +143,17 @@ function WinterCheckApp() {
       setSyncState('syncing')
       try {
         await pushToGas(syncConfig.gasUrl, data)
+        const nowIso = new Date().toISOString()
         setSyncConfig((prev) => ({
           ...prev,
-          lastSyncedAt: new Date().toISOString(),
+          lastSyncedAt: nowIso,
           lastSyncProvider: 'gas',
         }))
+        setData((prev) => ({
+          ...prev,
+          settings: { ...prev.settings, lastBackupAt: nowIso },
+        }))
+        setHasUnsyncedChanges(false)
         setSyncState('synced')
       } catch {
         setSyncState('error')
@@ -195,10 +243,23 @@ function WinterCheckApp() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [habitsDialogOpen, handleShiftDay, openRecap, recapDialogOpen, selectDate, settingsDialogOpen])
 
+  const handleSelectTheme = React.useCallback(
+    (theme: ThemeId) => {
+      mutateData(
+        (prev) => ({
+          ...prev,
+          settings: { ...prev.settings, theme },
+        }),
+        false,
+      )
+    },
+    [mutateData],
+  )
+
   const handleToggleCustomRestDay = React.useCallback(
     (dateStr: string) => {
       const exists = data.settings.customRestDays.includes(dateStr)
-      setData((prev) => {
+      mutateData((prev) => {
         const nextRest = exists
           ? prev.settings.customRestDays.filter((d) => d !== dateStr)
           : [...prev.settings.customRestDays, dateStr].sort()
@@ -225,12 +286,31 @@ function WinterCheckApp() {
         })
       }
     },
-    [data.settings.customRestDays, pushToast],
+    [data.settings.customRestDays, mutateData, pushToast],
+  )
+
+  const handleBlockedCheckIn = React.useCallback(
+    (reason: 'future' | 'past') => {
+      if (reason === 'future') {
+        pushToast({
+          title: '未來日期無法提前打卡',
+          description: '你可以先預排當日單次待辦或隨手記。',
+          tone: 'warning',
+        })
+      } else {
+        pushToast({
+          title: '過去日期已鎖定',
+          description: '目前關閉了過去補打卡，可於「備份／設定」重新開啟。',
+          tone: 'warning',
+        })
+      }
+    },
+    [pushToast],
   )
 
   const handleToggleHabit = React.useCallback(
     (habitId: string) => {
-      setData((prev) => {
+      mutateData((prev) => {
         const current = prev.records[selectedDate] ?? createEmptyDayRecord()
         const exists = current.completedHabits.includes(habitId)
         const nextCompleted = exists
@@ -246,12 +326,27 @@ function WinterCheckApp() {
         return { ...prev, records: nextRecords }
       })
     },
-    [selectedDate],
+    [mutateData, selectedDate],
+  )
+
+  const handleReorderHabits = React.useCallback(
+    (activeId: string, overId: string) => {
+      mutateData((prev) => {
+        const oldIndex = prev.habits.findIndex((h) => h.id === activeId)
+        const newIndex = prev.habits.findIndex((h) => h.id === overId)
+        if (oldIndex < 0 || newIndex < 0 || oldIndex === newIndex) return prev
+        return {
+          ...prev,
+          habits: arrayMove(prev.habits, oldIndex, newIndex),
+        }
+      })
+    },
+    [mutateData],
   )
 
   const handleAddTodo = React.useCallback(
     (title: string) => {
-      setData((prev) => {
+      mutateData((prev) => {
         const current = prev.records[selectedDate] ?? createEmptyDayRecord()
         const nextTodo = { id: createId('t'), title, done: false }
         return {
@@ -266,12 +361,12 @@ function WinterCheckApp() {
         }
       })
     },
-    [selectedDate],
+    [mutateData, selectedDate],
   )
 
   const handleToggleTodo = React.useCallback(
     (todoId: string) => {
-      setData((prev) => {
+      mutateData((prev) => {
         const current = prev.records[selectedDate]
         if (!current) return prev
         return {
@@ -286,12 +381,12 @@ function WinterCheckApp() {
         }
       })
     },
-    [selectedDate],
+    [mutateData, selectedDate],
   )
 
   const handleEditTodo = React.useCallback(
     (todoId: string, title: string) => {
-      setData((prev) => {
+      mutateData((prev) => {
         const current = prev.records[selectedDate]
         if (!current) return prev
         return {
@@ -307,7 +402,7 @@ function WinterCheckApp() {
       })
       pushToast({ title: '當日待辦已更新', tone: 'success' })
     },
-    [pushToast, selectedDate],
+    [mutateData, pushToast, selectedDate],
   )
 
   const handleDeleteTodo = React.useCallback(
@@ -318,7 +413,7 @@ function WinterCheckApp() {
       const removedTodo = removedIndex >= 0 ? currentRecord?.todos[removedIndex] : undefined
       if (!removedTodo) return
 
-      setData((prev) => {
+      mutateData((prev) => {
         const current = prev.records[targetDate]
         if (!current) return prev
         const nextTodos = current.todos.filter((t) => t.id !== todoId)
@@ -337,7 +432,7 @@ function WinterCheckApp() {
         tone: 'info',
         actionLabel: '復原',
         onAction: () => {
-          setData((prev) => {
+          mutateData((prev) => {
             const current = prev.records[targetDate] ?? createEmptyDayRecord()
             if (current.todos.some((t) => t.id === removedTodo.id)) return prev
             const nextTodos = [...current.todos]
@@ -353,36 +448,57 @@ function WinterCheckApp() {
         },
       })
     },
-    [data.records, pushToast, selectedDate],
+    [data.records, mutateData, pushToast, selectedDate],
   )
 
   const handleAddBacklogTodo = React.useCallback(
     (title: string) => {
-      setData((prev) => ({
+      mutateData((prev) => ({
         ...prev,
-        backlogTodos: [...prev.backlogTodos, { id: createId('b'), title, done: false }],
+        backlogTodos: [
+          ...prev.backlogTodos,
+          { id: createId('b'), title, done: false, note: '', url: '' },
+        ],
       }))
       pushToast({ title: `已新增寒假目標「${title}」`, tone: 'success' })
     },
-    [pushToast],
+    [mutateData, pushToast],
   )
 
-  const handleToggleBacklogTodo = React.useCallback((id: string) => {
-    setData((prev) => ({
-      ...prev,
-      backlogTodos: prev.backlogTodos.map((b) => (b.id === id ? { ...b, done: !b.done } : b)),
-    }))
-  }, [])
-
-  const handleEditBacklogTodo = React.useCallback(
-    (id: string, title: string) => {
-      setData((prev) => ({
+  const handleToggleBacklogTodo = React.useCallback(
+    (id: string) => {
+      mutateData((prev) => ({
         ...prev,
-        backlogTodos: prev.backlogTodos.map((b) => (b.id === id ? { ...b, title } : b)),
+        backlogTodos: prev.backlogTodos.map((b) => (b.id === id ? { ...b, done: !b.done } : b)),
+      }))
+    },
+    [mutateData],
+  )
+
+  const handleUpdateBacklogDetails = React.useCallback(
+    (id: string, patch: { title: string; note: string; url: string }) => {
+      mutateData((prev) => ({
+        ...prev,
+        backlogTodos: prev.backlogTodos.map((b) => (b.id === id ? { ...b, ...patch } : b)),
       }))
       pushToast({ title: '寒假目標已更新', tone: 'success' })
     },
-    [pushToast],
+    [mutateData, pushToast],
+  )
+
+  const handleReorderBacklog = React.useCallback(
+    (activeId: string, overId: string) => {
+      mutateData((prev) => {
+        const oldIndex = prev.backlogTodos.findIndex((b) => b.id === activeId)
+        const newIndex = prev.backlogTodos.findIndex((b) => b.id === overId)
+        if (oldIndex < 0 || newIndex < 0 || oldIndex === newIndex) return prev
+        return {
+          ...prev,
+          backlogTodos: arrayMove(prev.backlogTodos, oldIndex, newIndex),
+        }
+      })
+    },
+    [mutateData],
   )
 
   const handleDeleteBacklogTodo = React.useCallback(
@@ -391,7 +507,7 @@ function WinterCheckApp() {
       const removed = removedIndex >= 0 ? data.backlogTodos[removedIndex] : undefined
       if (!removed) return
 
-      setData((prev) => ({
+      mutateData((prev) => ({
         ...prev,
         backlogTodos: prev.backlogTodos.filter((b) => b.id !== id),
       }))
@@ -401,7 +517,7 @@ function WinterCheckApp() {
         tone: 'info',
         actionLabel: '復原',
         onAction: () => {
-          setData((prev) => {
+          mutateData((prev) => {
             if (prev.backlogTodos.some((b) => b.id === removed.id)) return prev
             const next = [...prev.backlogTodos]
             next.splice(Math.min(removedIndex, next.length), 0, removed)
@@ -410,17 +526,17 @@ function WinterCheckApp() {
         },
       })
     },
-    [data.backlogTodos, pushToast],
+    [data.backlogTodos, mutateData, pushToast],
   )
 
   const handleChangeNote = React.useCallback(
-    (note: string) => {
-      setData((prev) => {
+    (dailyNote: string) => {
+      mutateData((prev) => {
         const current = prev.records[selectedDate] ?? createEmptyDayRecord()
         const nextRec = {
           completedHabits: current.completedHabits,
           todos: current.todos,
-          ...(note.length > 0 ? { note } : {}),
+          ...(dailyNote.length > 0 ? { dailyNote } : {}),
         }
         const nextRecords = { ...prev.records }
         if (isRecordEmpty(nextRec)) {
@@ -431,23 +547,23 @@ function WinterCheckApp() {
         return { ...prev, records: nextRecords }
       })
     },
-    [selectedDate],
+    [mutateData, selectedDate],
   )
 
   const handleAddHabit = React.useCallback(
     (title: string) => {
-      setData((prev) => ({
+      mutateData((prev) => ({
         ...prev,
         habits: [...prev.habits, { id: createId('h'), title, active: true }],
       }))
       pushToast({ title: `已新增固定打卡「${title}」`, tone: 'success' })
     },
-    [pushToast],
+    [mutateData, pushToast],
   )
 
   const handleUpdateHabit = React.useCallback(
     (id: string, patch: Partial<Pick<Habit, 'title' | 'active'>>) => {
-      setData((prev) => ({
+      mutateData((prev) => ({
         ...prev,
         habits: prev.habits.map((h) => (h.id === id ? { ...h, ...patch } : h)),
       }))
@@ -463,12 +579,12 @@ function WinterCheckApp() {
         pushToast({ title: '已更新打卡項目', tone: 'success' })
       }
     },
-    [pushToast],
+    [mutateData, pushToast],
   )
 
   const handleDeleteHabit = React.useCallback(
     (id: string) => {
-      setData((prev) => {
+      mutateData((prev) => {
         const nextRecords: WinterCheckData['records'] = {}
         for (const [dateKey, rec] of Object.entries(prev.records)) {
           const filteredHabits = rec.completedHabits.filter((hId) => hId !== id)
@@ -485,19 +601,35 @@ function WinterCheckApp() {
       })
       pushToast({ title: '已永久刪除打卡項目', tone: 'info' })
     },
-    [pushToast],
+    [mutateData, pushToast],
   )
 
-  const handleUpdateSchedule = React.useCallback((patch: ScheduleSettingsPatch) => {
-    setData((prev) => ({
-      ...prev,
-      settings: { ...prev.settings, ...patch },
-    }))
-  }, [])
+  const handleUpdateSchedule = React.useCallback(
+    (patch: ScheduleSettingsPatch) => {
+      mutateData((prev) => ({
+        ...prev,
+        settings: { ...prev.settings, ...patch },
+      }))
+    },
+    [mutateData],
+  )
+
+  const handleExportJson = React.useCallback(() => {
+    const nowIso = new Date().toISOString()
+    const snapshot: WinterCheckData = {
+      ...data,
+      settings: { ...data.settings, lastBackupAt: nowIso },
+    }
+    exportDataAsJsonFile(snapshot)
+    setData(snapshot)
+    setHasUnsyncedChanges(false)
+    pushToast({ title: '已下載 JSON 備份檔', tone: 'success' })
+  }, [data, pushToast])
 
   const handleImportData = React.useCallback(
     (imported: WinterCheckData) => {
       setData(imported)
+      setHasUnsyncedChanges(false)
       selectDate(getTodayStr())
       pushToast({ title: '備份已成功還原', tone: 'success' })
     },
@@ -507,6 +639,7 @@ function WinterCheckApp() {
   const handleResetData = React.useCallback(() => {
     const fresh = createDefaultData()
     setData(fresh)
+    setHasUnsyncedChanges(false)
     selectDate(getTodayStr())
     pushToast({ title: '已重置為預設資料', tone: 'info' })
   }, [pushToast, selectDate])
@@ -514,12 +647,19 @@ function WinterCheckApp() {
   const handlePushGas = React.useCallback(async () => {
     setSyncState('syncing')
     try {
-      await pushToGas(syncConfig.gasUrl, data)
+      const nowIso = new Date().toISOString()
+      const snapshot: WinterCheckData = {
+        ...data,
+        settings: { ...data.settings, lastBackupAt: nowIso },
+      }
+      await pushToGas(syncConfig.gasUrl, snapshot)
+      setData(snapshot)
       setSyncConfig((prev) => ({
         ...prev,
-        lastSyncedAt: new Date().toISOString(),
+        lastSyncedAt: nowIso,
         lastSyncProvider: 'gas',
       }))
+      setHasUnsyncedChanges(false)
       setSyncState('synced')
       pushToast({ title: '已同步上傳至 Google 試算表', tone: 'success' })
     } catch (err) {
@@ -543,6 +683,7 @@ function WinterCheckApp() {
         lastSyncedAt: new Date().toISOString(),
         lastSyncProvider: 'gas',
       }))
+      setHasUnsyncedChanges(false)
       setSyncState('synced')
       pushToast({ title: '已從 Google 試算表拉取最新資料', tone: 'success' })
     } catch (err) {
@@ -558,17 +699,24 @@ function WinterCheckApp() {
   const handlePushGist = React.useCallback(async () => {
     setSyncState('syncing')
     try {
-      const { gistId } = await pushToGist(syncConfig.githubToken, syncConfig.gistId, data)
+      const nowIso = new Date().toISOString()
+      const snapshot: WinterCheckData = {
+        ...data,
+        settings: { ...data.settings, lastBackupAt: nowIso },
+      }
+      const { gistId } = await pushToGist(syncConfig.githubToken, syncConfig.gistId, snapshot)
+      setData(snapshot)
       setSyncConfig((prev) => ({
         ...prev,
         gistId,
-        lastSyncedAt: new Date().toISOString(),
+        lastSyncedAt: nowIso,
         lastSyncProvider: 'gist',
       }))
+      setHasUnsyncedChanges(false)
       setSyncState('synced')
       pushToast({
-        title: '已備份至私人 GitHub Gist',
-        description: `Gist ID：${gistId}`,
+        title: 'GitHub 備份完成',
+        description: `已同步至私人 Gist（${gistId.slice(0, 8)}…）`,
         tone: 'success',
       })
     } catch (err) {
@@ -592,6 +740,7 @@ function WinterCheckApp() {
         lastSyncedAt: new Date().toISOString(),
         lastSyncProvider: 'gist',
       }))
+      setHasUnsyncedChanges(false)
       setSyncState('synced')
       pushToast({ title: '已從 GitHub Gist 還原備份', tone: 'success' })
     } catch (err) {
@@ -604,6 +753,30 @@ function WinterCheckApp() {
     }
   }, [pushToast, selectDate, syncConfig.gistId, syncConfig.githubToken])
 
+  const handleQuickBackup = React.useCallback(() => {
+    if (syncConfig.githubToken.trim()) {
+      void handlePushGist()
+    } else {
+      handleExportJson()
+    }
+  }, [handleExportJson, handlePushGist, syncConfig.githubToken])
+
+  // Gentle reminder if last backup was over 7 days ago (#11)
+  React.useEffect(() => {
+    if (overdueToastShownRef.current) return
+    if (isBackupOverdue(data.settings.lastBackupAt, 7)) {
+      overdueToastShownRef.current = true
+      pushToast({
+        title: '距離上次備份已超過 7 天',
+        description: '建議立即備份一次，避免清除瀏覽器快取導致資料遺失。',
+        tone: 'warning',
+        actionLabel: '立即備份',
+        onAction: handleQuickBackup,
+        duration: 8000,
+      })
+    }
+  }, [data.settings.lastBackupAt, handleQuickBackup, pushToast])
+
   return (
     <div className="flex min-h-screen flex-col">
       <Header
@@ -611,8 +784,11 @@ function WinterCheckApp() {
         overview={overview}
         syncState={syncState}
         syncConfig={syncConfig}
+        hasUnsyncedChanges={hasUnsyncedChanges}
         canInstallPwa={pwa.canInstall}
         isOnline={pwa.isOnline}
+        onSelectTheme={handleSelectTheme}
+        onQuickBackup={handleQuickBackup}
         onInstallPwa={() => {
           void pwa.installApp().then((result) => {
             if (result === 'accepted') {
@@ -650,7 +826,8 @@ function WinterCheckApp() {
               inputRef={backlogInputRef}
               onAddGoal={handleAddBacklogTodo}
               onToggleGoal={handleToggleBacklogTodo}
-              onEditGoal={handleEditBacklogTodo}
+              onUpdateGoal={handleUpdateBacklogDetails}
+              onReorderGoals={handleReorderBacklog}
               onDeleteGoal={handleDeleteBacklogTodo}
             />
           </div>
@@ -663,6 +840,8 @@ function WinterCheckApp() {
             onShiftDay={handleShiftDay}
             onToggleCustomRestDay={handleToggleCustomRestDay}
             onToggleHabit={handleToggleHabit}
+            onBlockedCheckIn={handleBlockedCheckIn}
+            onReorderHabits={handleReorderHabits}
             onAddTodo={handleAddTodo}
             onToggleTodo={handleToggleTodo}
             onEditTodo={handleEditTodo}
@@ -675,7 +854,7 @@ function WinterCheckApp() {
       </main>
 
       <footer className="mx-auto flex w-full max-w-[1400px] flex-wrap items-center justify-between gap-2 px-5 pb-6 pt-2 text-xs text-muted-foreground/80 lg:px-8">
-        <span>WinterCheck v2 · 本地優先儲存 · 六日與過年自動免打卡不斷連</span>
+        <span>WinterCheck v2 · 本地優先儲存 · 拖曳排序 · 4 款淺色莫蘭迪主題</span>
         <div className="hidden flex-wrap items-center gap-3 md:flex">
           <span className="inline-flex items-center gap-1">
             <kbd className="rounded border border-border bg-card px-1.5 py-0.5 font-sans text-[10px] font-semibold text-foreground">
@@ -708,7 +887,7 @@ function WinterCheckApp() {
             <kbd className="rounded border border-border bg-card px-1.5 py-0.5 font-sans text-[10px] font-semibold text-foreground">
               J
             </kbd>
-            記事
+            隨手記
           </span>
           <span className="inline-flex items-center gap-1">
             <kbd className="rounded border border-border bg-card px-1.5 py-0.5 font-sans text-[10px] font-semibold text-foreground">
@@ -744,8 +923,11 @@ function WinterCheckApp() {
         data={data}
         syncConfig={syncConfig}
         isSyncing={syncState === 'syncing'}
+        hasUnsyncedChanges={hasUnsyncedChanges}
+        onSelectTheme={handleSelectTheme}
         onUpdateSchedule={handleUpdateSchedule}
         onRemoveCustomRestDay={handleToggleCustomRestDay}
+        onExportJson={handleExportJson}
         onImportData={handleImportData}
         onResetData={handleResetData}
         onUpdateSyncConfig={(patch) => setSyncConfig((prev) => ({ ...prev, ...patch }))}

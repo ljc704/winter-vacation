@@ -8,32 +8,44 @@ import {
   isValidDateStr,
   isWeekendDate,
 } from '@/lib/date'
-import type {
-  DayRecord,
-  DayStats,
-  Habit,
-  RestDayInfo,
-  SyncConfig,
-  TodoItem,
-  WinterCheckData,
-  WinterCheckSettings,
+import {
+  THEME_OPTIONS,
+  type BacklogTodo,
+  type DayRecord,
+  type DayStats,
+  type Habit,
+  type RestDayInfo,
+  type SyncConfig,
+  type ThemeId,
+  type TodoItem,
+  type WinterCheckData,
+  type WinterCheckSettings,
 } from '@/types/wintercheck'
 
 export const DATA_STORAGE_KEY = 'wintercheck_data_v1'
 export const SYNC_STORAGE_KEY = 'wintercheck_sync_v1'
-export const CURRENT_SCHEMA_VERSION = 4
+export const DIRTY_STORAGE_KEY = 'wintercheck_unsynced_v1'
+export const CURRENT_SCHEMA_VERSION = 5
 
 const LEGACY_DEFAULT_HABIT_TITLES = ['讀英文', '讀多益', '背單字', '運動 30 分鐘']
+const VALID_THEME_IDS = new Set<string>(THEME_OPTIONS.map((t) => t.id))
+
+export function normalizeTheme(value: unknown): ThemeId {
+  if (typeof value === 'string' && VALID_THEME_IDS.has(value)) {
+    return value as ThemeId
+  }
+  return 'oatmeal'
+}
 
 export function createEmptyDayRecord(): DayRecord {
-  return { completedHabits: [], todos: [], note: '' }
+  return { completedHabits: [], todos: [], dailyNote: '' }
 }
 
 export function isRecordEmpty(record: DayRecord): boolean {
   return (
     record.completedHabits.length === 0 &&
     record.todos.length === 0 &&
-    !(record.note && record.note.trim().length > 0)
+    !(record.dailyNote && record.dailyNote.trim().length > 0)
   )
 }
 
@@ -46,18 +58,18 @@ export function createDefaultHabits(): Habit[] {
   ]
 }
 
-export function createDefaultBacklogTodos(): TodoItem[] {
+export function createDefaultBacklogTodos(): BacklogTodo[] {
   return [
-    { id: 'b_1', title: '選定並入手 3 本書', done: false },
-    { id: 'b_2', title: '讀完第 1 本書', done: false },
-    { id: 'b_3', title: '讀完第 2 本書', done: false },
-    { id: 'b_4', title: '讀完第 3 本書', done: false },
-    { id: 'b_5', title: '完成網頁靜態切版', done: false },
-    { id: 'b_6', title: '完成網頁核心功能與自訂元件', done: false },
-    { id: 'b_7', title: '完成網頁資料備份同步並部署上線', done: false },
-    { id: 'b_8', title: '拍攝並修圖定案 5 張喜歡的照片', done: false },
-    { id: 'b_9', title: '整理素材並剪輯輸出一支 Vlog', done: false },
-    { id: 'b_10', title: '約好並跟朋友出去玩', done: false },
+    { id: 'b_1', title: '選定並入手 3 本書', done: false, note: '', url: '' },
+    { id: 'b_2', title: '讀完第 1 本書', done: false, note: '', url: '' },
+    { id: 'b_3', title: '讀完第 2 本書', done: false, note: '', url: '' },
+    { id: 'b_4', title: '讀完第 3 本書', done: false, note: '', url: '' },
+    { id: 'b_5', title: '完成網頁靜態切版', done: false, note: '', url: '' },
+    { id: 'b_6', title: '完成網頁核心功能與自訂元件', done: false, note: '', url: '' },
+    { id: 'b_7', title: '完成網頁資料備份並部署上線', done: false, note: '', url: '' },
+    { id: 'b_8', title: '拍攝並修圖定案 5 張喜歡的照片', done: false, note: '', url: '' },
+    { id: 'b_9', title: '整理素材並剪輯輸出一支 Vlog', done: false, note: '', url: '' },
+    { id: 'b_10', title: '約好並跟朋友出去玩', done: false, note: '', url: '' },
   ]
 }
 
@@ -68,7 +80,9 @@ export function createDefaultData(): WinterCheckData {
       schemaVersion: CURRENT_SCHEMA_VERSION,
       startDate,
       endDate,
-      theme: 'light',
+      theme: 'oatmeal',
+      allowBackfill: true,
+      lastBackupAt: null,
       skipWeekends: true,
       skipCny: true,
       cnyStartDate,
@@ -125,6 +139,13 @@ export function validateAndNormalizeData(raw: unknown): WinterCheckData | null {
     endDate = `${endDate.slice(0, 4)}-02-21`
   }
 
+  const theme = normalizeTheme(s.theme)
+  const allowBackfill = typeof s.allowBackfill === 'boolean' ? s.allowBackfill : true
+  const lastBackupAt =
+    typeof s.lastBackupAt === 'string' && !Number.isNaN(Date.parse(s.lastBackupAt))
+      ? s.lastBackupAt
+      : null
+
   const skipWeekends = typeof s.skipWeekends === 'boolean' ? s.skipWeekends : true
   const skipCny = typeof s.skipCny === 'boolean' ? s.skipCny : true
   const cnyStartDate =
@@ -163,13 +184,11 @@ export function validateAndNormalizeData(raw: unknown): WinterCheckData | null {
     })
   }
 
-  // Upgrade unmodified legacy default habits to v2 spec defaults
   if (prevVersion < 4 && isExactLegacyDefaultHabits(habits)) {
     habits = createDefaultHabits()
   }
 
-  // Normalize backlogTodos (with backward compatibility for legacy `goals` field)
-  const backlogTodos: TodoItem[] = []
+  const backlogTodos: BacklogTodo[] = []
   if (Array.isArray(obj.backlogTodos)) {
     for (const item of obj.backlogTodos) {
       if (!item || typeof item !== 'object') continue
@@ -179,6 +198,8 @@ export function validateAndNormalizeData(raw: unknown): WinterCheckData | null {
         id: b.id,
         title: b.title.trim(),
         done: Boolean(b.done),
+        note: typeof b.note === 'string' ? b.note : '',
+        url: typeof b.url === 'string' ? b.url.trim() : '',
       })
     }
   } else {
@@ -188,12 +209,13 @@ export function validateAndNormalizeData(raw: unknown): WinterCheckData | null {
         if (!item || typeof item !== 'object') continue
         const g = item as Record<string, unknown>
         if (typeof g.id !== 'string' || typeof g.title !== 'string' || !g.title.trim()) continue
-        // Skip the temporary v3 auto-seeded goal since v2 splits web project into b_5..b_7
         if (g.id === 'g_1' && g.title.trim() === '完成我的網頁設計') continue
         backlogTodos.push({
           id: g.id,
           title: g.title.trim(),
           done: Boolean(g.done),
+          note: typeof g.note === 'string' ? g.note : '',
+          url: '',
         })
       }
     }
@@ -224,11 +246,17 @@ export function validateAndNormalizeData(raw: unknown): WinterCheckData | null {
           })
         }
       }
-      const note = typeof rec.note === 'string' ? rec.note : ''
+      // Seamlessly accept both `dailyNote` (new v2 spec) and legacy `note`
+      const rawNote =
+        typeof rec.dailyNote === 'string'
+          ? rec.dailyNote
+          : typeof rec.note === 'string'
+            ? rec.note
+            : ''
       const normalizedRec: DayRecord = {
         completedHabits,
         todos,
-        ...(note.trim().length > 0 ? { note } : {}),
+        ...(rawNote.trim().length > 0 ? { dailyNote: rawNote } : {}),
       }
       if (!isRecordEmpty(normalizedRec)) {
         records[dateKey] = normalizedRec
@@ -241,7 +269,9 @@ export function validateAndNormalizeData(raw: unknown): WinterCheckData | null {
       schemaVersion: CURRENT_SCHEMA_VERSION,
       startDate,
       endDate,
-      theme: 'light',
+      theme,
+      allowBackfill,
+      lastBackupAt,
       skipWeekends,
       skipCny,
       cnyStartDate,
@@ -270,6 +300,22 @@ export function saveData(data: WinterCheckData): void {
     localStorage.setItem(DATA_STORAGE_KEY, JSON.stringify(data))
   } catch {
     // Storage quota or privacy mode fallback handled gracefully in UI
+  }
+}
+
+export function loadUnsyncedFlag(): boolean {
+  try {
+    return localStorage.getItem(DIRTY_STORAGE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+export function saveUnsyncedFlag(dirty: boolean): void {
+  try {
+    localStorage.setItem(DIRTY_STORAGE_KEY, dirty ? '1' : '0')
+  } catch {
+    // ignore
   }
 }
 
@@ -349,6 +395,13 @@ export function getApplicableHabitsForDay(data: WinterCheckData, dateStr: string
   return data.habits.filter((h) => h.active || completedSet.has(h.id))
 }
 
+export function computeHeatmapLevel(percentage: number): 0 | 1 | 2 | 3 {
+  if (percentage <= 0) return 0
+  if (percentage < 50) return 1
+  if (percentage < 100) return 2
+  return 3
+}
+
 export function computeDayStats(data: WinterCheckData, dateStr: string): DayStats {
   const record = getDayRecord(data, dateStr)
   const restInfo = getRestDayInfo(data.settings, dateStr)
@@ -359,7 +412,9 @@ export function computeDayStats(data: WinterCheckData, dateStr: string): DayStat
   const completedHabitsCount = applicableHabits.filter((h) => completedSet.has(h.id)).length
   const totalTodosCount = record.todos.length
   const completedTodosCount = record.todos.filter((t) => t.done).length
-  const hasNote = Boolean(record.note && record.note.trim().length > 0)
+  const hasNote = Boolean(record.dailyNote && record.dailyNote.trim().length > 0)
+  const habitPercentage =
+    totalHabitsCount === 0 ? 0 : Math.round((completedHabitsCount / totalHabitsCount) * 100)
 
   if (restInfo.isRestDay) {
     const total = totalTodosCount
@@ -369,6 +424,8 @@ export function computeDayStats(data: WinterCheckData, dateStr: string): DayStat
       total,
       completed,
       percentage,
+      habitPercentage,
+      heatmapLevel: 0,
       completedHabitsCount,
       totalHabitsCount,
       completedTodosCount,
@@ -386,6 +443,9 @@ export function computeDayStats(data: WinterCheckData, dateStr: string): DayStat
   const total = totalHabitsCount + totalTodosCount
   const completed = completedHabitsCount + completedTodosCount
   const percentage = total === 0 ? 0 : Math.round((completed / total) * 100)
+  const heatmapLevel = computeHeatmapLevel(
+    totalHabitsCount > 0 ? habitPercentage : percentage,
+  )
 
   let status: DayStats['status'] = 'empty'
   if (completed > 0 && completed === total) {
@@ -398,6 +458,8 @@ export function computeDayStats(data: WinterCheckData, dateStr: string): DayStat
     total,
     completed,
     percentage,
+    habitPercentage,
+    heatmapLevel,
     completedHabitsCount,
     totalHabitsCount,
     completedTodosCount,
@@ -479,6 +541,17 @@ export function computeHabitStreak(
   }
 }
 
+/** Counts total accumulated check-in days for a habit across all recorded dates (prioritizing vacation window + any extra check-ins). */
+export function computeHabitCumulativeCount(data: WinterCheckData, habitId: string): number {
+  let total = 0
+  for (const rec of Object.values(data.records)) {
+    if (rec.completedHabits.includes(habitId)) {
+      total += 1
+    }
+  }
+  return total
+}
+
 export interface HabitRecapStat {
   habit: Habit
   completedCount: number
@@ -502,7 +575,9 @@ export interface VacationOverview {
   restDays: number
   phase: 'upcoming' | 'active' | 'ended'
   dayNumber: number
+  daysRemaining: number
   daysUntilStart: number
+  vacationProgressPercent: number
   overallPercentage: number
   completeDays: number
   partialDays: number
@@ -522,18 +597,26 @@ export function computeVacationOverview(data: WinterCheckData): VacationOverview
 
   let phase: VacationOverview['phase'] = 'active'
   let dayNumber = 1
+  let daysRemaining = totalDays
   let daysUntilStart = 0
+  let vacationProgressPercent = 0
 
   if (today < startDate) {
     phase = 'upcoming'
     dayNumber = 0
+    daysRemaining = totalDays
     daysUntilStart = diffDays(today, startDate)
+    vacationProgressPercent = 0
   } else if (today > endDate) {
     phase = 'ended'
     dayNumber = totalDays
+    daysRemaining = 0
+    vacationProgressPercent = 100
   } else {
     phase = 'active'
     dayNumber = diffDays(startDate, today) + 1
+    daysRemaining = Math.max(0, diffDays(today, endDate))
+    vacationProgressPercent = Math.min(100, Math.round((dayNumber / totalDays) * 100))
   }
 
   let checkInDays = 0
@@ -588,7 +671,9 @@ export function computeVacationOverview(data: WinterCheckData): VacationOverview
     restDays,
     phase,
     dayNumber,
+    daysRemaining,
     daysUntilStart,
+    vacationProgressPercent,
     overallPercentage,
     completeDays,
     partialDays,
@@ -656,7 +741,7 @@ export function getJournalEntries(data: WinterCheckData): JournalEntry[] {
   for (const dateStr of allDates) {
     const rec = data.records[dateStr]
     if (!rec) continue
-    const note = rec.note?.trim() ?? ''
+    const note = rec.dailyNote?.trim() ?? ''
     if (!note && rec.todos.length === 0) continue
 
     const stats = computeDayStats(data, dateStr)
@@ -671,6 +756,38 @@ export function getJournalEntries(data: WinterCheckData): JournalEntry[] {
   }
 
   return entries
+}
+
+export function formatRelativeBackupTime(iso: string | null): string {
+  if (!iso) return '尚未備份'
+  const ts = Date.parse(iso)
+  if (Number.isNaN(ts)) return '尚未備份'
+  const diffMs = Math.max(0, Date.now() - ts)
+  const diffMin = Math.floor(diffMs / 60_000)
+  if (diffMin < 1) return '剛才備份'
+  if (diffMin < 60) return `${diffMin} 分鐘前`
+  const diffHour = Math.floor(diffMin / 60)
+  if (diffHour < 24) return `${diffHour} 小時前`
+  const diffDay = Math.floor(diffHour / 24)
+  return `${diffDay} 天前`
+}
+
+export function isBackupOverdue(lastBackupAt: string | null, overdueDays = 7): boolean {
+  if (!lastBackupAt) return false
+  const ts = Date.parse(lastBackupAt)
+  if (Number.isNaN(ts)) return false
+  return Date.now() - ts > overdueDays * 86_400_000
+}
+
+export function isSafeExternalUrl(url: string): boolean {
+  const trimmed = url.trim()
+  if (!trimmed) return false
+  try {
+    const parsed = new URL(trimmed)
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:'
+  } catch {
+    return false
+  }
 }
 
 export function exportDataAsJsonFile(data: WinterCheckData): void {

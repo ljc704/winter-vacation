@@ -28,8 +28,101 @@
   --color-danger-soft: var(--danger-soft);
 }
 
-:root {
+/* Theme 1 (Default): Oatmeal — 燕麥灰 */
+:root,
+:root[data-theme="oatmeal"] {
+  --background: #f7f5f0;
+  --header-bg: rgba(247, 245, 240, 0.88);
+  --bg-glow-1: rgba(232, 223, 211, 0.55);
+  --bg-glow-2: rgba(241, 236, 228, 0.65);
+
+  --foreground: #2a2520;
+  --card: #ffffff;
+  --card-foreground: #2a2520;
+  --muted: #f0ece4;
+  --muted-foreground: #6e655c;
+  --border: #e5dfd5;
+  --input: #d9d1c4;
+  --ring: #8b6f56;
+
+  --primary: #8b6f56;
+  --primary-hover: #755b44;
+  --primary-foreground: #fdfcfa;
+  --primary-soft: #f5efe8;
+  --primary-border: #decbb8;
+
+  --accent: #f3efe8;
+  --accent-foreground: #2a2520;
+  --amber: #c0842c;
+  --amber-soft: #fbf4e6;
+  --amber-border: #ead5ad;
+  --danger: #b84b42;
+  --danger-soft: #fbeeed;
+
+  /* 4-tier heatmap (0%, 1-49%, 50-99%, 100%) */
+  --heat-0-bg: #f6f3ed;
+  --heat-0-border: #e6dfd5;
+  --heat-1-bg: #f3ebe0;
+  --heat-1-border: #e1d2bf;
+  --heat-2-bg: #e7d7c4;
+  --heat-2-border: #d1b89c;
+  --heat-3-bg: #d9c3aa;
+  --heat-3-border: #bc9f7f;
+
+  --shadow-surface: 0 1px 2px rgba(42, 34, 26, 0.04), 0 8px 24px -14px rgba(42, 34, 26, 0.08);
+  --shadow-elevated: 0 12px 36px -12px rgba(42, 34, 26, 0.16), 0 2px 8px rgba(42, 34, 26, 0.05);
+}
+
+/* Theme 2: Mist Blue — 霧藍 */
+:root[data-theme="mist"] {
+  --background: #f4f7fa;
+  --header-bg: rgba(244, 247, 250, 0.88);
+  --bg-glow-1: rgba(214, 227, 240, 0.5);
+  --bg-glow-2: rgba(229, 237, 245, 0.6);
+
+  --foreground: #1e2833;
+  --card: #ffffff;
+  --card-foreground: #1e2833;
+  --muted: #eaf0f6;
+  --muted-foreground: #5c6b7a;
+  --border: #dce4ed;
+  --input: #cbd6e2;
+  --ring: #4f6d8a;
+
+  --primary: #4f6d8a;
+  --primary-hover: #3f5973;
+  --primary-foreground: #f8fafc;
+  --primary-soft: #ebf2f8;
+  --primary-border: #c5d6e6;
+
+  --accent: #eef3f8;
+  --accent-foreground: #1e2833;
+  --amber: #c0842c;
+  --amber-soft: #fbf4e6;
+  --amber-border: #ead5ad;
+  --danger: #b84b42;
+  --danger-soft: #fbeeed;
+
+  --heat-0-bg: #f2f6fa;
+  --heat-0-border: #dde5ee;
+  --heat-1-bg: #e7f0f8;
+  --heat-1-border: #cadbec;
+  --heat-2-bg: #d3e2f0;
+  --heat-2-border: #aec7df;
+  --heat-3-bg: #bed4e8;
+  --heat-3-border: #91b3d1;
+
+  --shadow-surface: 0 1px 2px rgba(24, 38, 54, 0.04), 0 8px 24px -14px rgba(24, 38, 54, 0.08);
+  --shadow-elevated: 0 12px 36px -12px rgba(24, 38, 54, 0.16), 0 2px 8px rgba(24, 38, 54, 0.05);
+}
+
+/* Theme 3: Sage Green — 鼠尾草綠 */
+:root[data-theme="sage"] {
   --background: #f6f7f4;
+  --header-bg: rgba(246, 247, 244, 0.88);
+  --bg-glow-1: rgba(215, 232, 224, 0.45);
+  --bg-glow-2: rgba(235, 240, 231, 0.55);
+
   --foreground: #1b2420;
   --card: #ffffff;
   --card-foreground: #1b2420;
@@ -53,8 +146,60 @@
   --danger: #b84239;
   --danger-soft: #fbeeed;
 
+  --heat-0-bg: #f2f6f3;
+  --heat-0-border: #dde6df;
+  --heat-1-bg: #e7f1ec;
+  --heat-1-border: #c9dfd5;
+  --heat-2-bg: #d4e8df;
+  --heat-2-border: #aed0c2;
+  --heat-3-bg: #c1ded1;
+  --heat-3-border: #8ebfae;
+
   --shadow-surface: 0 1px 2px rgba(24, 38, 30, 0.04), 0 8px 24px -14px rgba(24, 38, 30, 0.08);
   --shadow-elevated: 0 12px 36px -12px rgba(24, 38, 30, 0.16), 0 2px 8px rgba(24, 38, 30, 0.05);
+}
+
+/* Theme 4: Dusty Rose — 煙燻粉 */
+:root[data-theme="rose"] {
+  --background: #faf5f6;
+  --header-bg: rgba(250, 245, 246, 0.88);
+  --bg-glow-1: rgba(240, 221, 224, 0.5);
+  --bg-glow-2: rgba(246, 234, 236, 0.6);
+
+  --foreground: #2e2225;
+  --card: #ffffff;
+  --card-foreground: #2e2225;
+  --muted: #f3eaec;
+  --muted-foreground: #746166;
+  --border: #e8dce0;
+  --input: #dccbd0;
+  --ring: #9d6870;
+
+  --primary: #9d6870;
+  --primary-hover: #86555d;
+  --primary-foreground: #fdfafb;
+  --primary-soft: #f7ecee;
+  --primary-border: #e4c9ce;
+
+  --accent: #f5edef;
+  --accent-foreground: #2e2225;
+  --amber: #c0842c;
+  --amber-soft: #fbf4e6;
+  --amber-border: #ead5ad;
+  --danger: #b84239;
+  --danger-soft: #fbeeed;
+
+  --heat-0-bg: #f8f2f3;
+  --heat-0-border: #e9dde0;
+  --heat-1-bg: #f4e6e9;
+  --heat-1-border: #e3cad0;
+  --heat-2-bg: #ebd3d8;
+  --heat-2-border: #d5b1b9;
+  --heat-3-bg: #dfc0c7;
+  --heat-3-border: #c298a1;
+
+  --shadow-surface: 0 1px 2px rgba(48, 28, 34, 0.04), 0 8px 24px -14px rgba(48, 28, 34, 0.08);
+  --shadow-elevated: 0 12px 36px -12px rgba(48, 28, 34, 0.16), 0 2px 8px rgba(48, 28, 34, 0.05);
 }
 
 @layer base {
@@ -69,6 +214,7 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    transition: background-color 200ms ease-out, color 200ms ease-out;
   }
 
   body {
@@ -76,14 +222,15 @@
     min-height: 100vh;
     background-color: var(--background);
     background-image:
-      radial-gradient(ellipse 70% 45% at 15% 0%, rgba(215, 232, 224, 0.45), transparent 70%),
-      radial-gradient(ellipse 60% 40% at 85% 0%, rgba(235, 240, 231, 0.55), transparent 70%);
+      radial-gradient(ellipse 70% 45% at 15% 0%, var(--bg-glow-1), transparent 70%),
+      radial-gradient(ellipse 60% 40% at 85% 0%, var(--bg-glow-2), transparent 70%);
     color: var(--foreground);
   }
 
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]),
-  [role="checkbox"]:not([aria-disabled="true"]) {
+  [role="checkbox"]:not([aria-disabled="true"]),
+  [role="switch"]:not([disabled]) {
     cursor: pointer;
   }
 
@@ -109,6 +256,35 @@
   box-shadow: var(--shadow-elevated);
 }
 
+.heat-cell-0 {
+  background-color: var(--heat-0-bg);
+  border-color: var(--heat-0-border);
+}
+.heat-cell-0:hover {
+  background-color: var(--heat-1-bg);
+}
+
+.heat-cell-1 {
+  background-color: var(--heat-1-bg);
+  border-color: var(--heat-1-border);
+}
+.heat-cell-1:hover {
+  background-color: var(--heat-2-bg);
+}
+
+.heat-cell-2 {
+  background-color: var(--heat-2-bg);
+  border-color: var(--heat-2-border);
+}
+.heat-cell-2:hover {
+  background-color: var(--heat-3-bg);
+}
+
+.heat-cell-3 {
+  background-color: var(--heat-3-bg);
+  border-color: var(--heat-3-border);
+}
+
 /* Custom animated SVG checkbox */
 .checkbox-stroke {
   stroke-dasharray: 1;
@@ -130,10 +306,7 @@
   opacity: 0;
 }
 
-/* Radix Dialog / Popover / Select / Tooltip animations
- * Note: Tailwind v4 uses individual `translate` property for `-translate-x-1/2 -translate-y-1/2`.
- * Keep keyframes strictly on `transform` (without repeating `-50%`) so modals never double-translate.
- */
+/* Radix Dialog / Popover / Tooltip animations */
 @keyframes overlayShow {
   from {
     opacity: 0;
@@ -227,22 +400,16 @@
   transform-origin: var(--radix-popover-content-transform-origin, top center);
 }
 
-.select-content {
-  transform-origin: var(--radix-select-content-transform-origin, top center);
-}
-
 .tooltip-content {
   transform-origin: var(--radix-tooltip-content-transform-origin, bottom center);
 }
 
 .popover-content[data-state="open"],
-.select-content[data-state="open"],
 .tooltip-content[data-state="open"] {
   animation: floatingShow 150ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .popover-content[data-state="closed"],
-.select-content[data-state="closed"],
 .tooltip-content[data-state="closed"] {
   animation: floatingHide 100ms ease-in forwards;
 }
@@ -262,12 +429,12 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #cfd8cc;
+  background: var(--input);
   border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #b7c4b3;
+  background: var(--primary-border);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -275,7 +442,6 @@
   .dialog-overlay,
   .dialog-content,
   .popover-content,
-  .select-content,
   .tooltip-content,
   .toast-item {
     animation: none !important;
