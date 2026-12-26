@@ -1,0 +1,248 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: "Plus Jakarta Sans", "Noto Sans TC", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-border: var(--primary-border);
+
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-amber: var(--amber);
+  --color-amber-soft: var(--amber-soft);
+  --color-amber-border: var(--amber-border);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+}
+
+:root {
+  --background: #f6f7f4;
+  --foreground: #1b2420;
+  --card: #ffffff;
+  --card-foreground: #1b2420;
+  --muted: #eef1ec;
+  --muted-foreground: #5c6862;
+  --border: #dfe5dc;
+  --input: #d4dcd0;
+  --ring: #2f6f5e;
+
+  --primary: #2f6f5e;
+  --primary-hover: #24594b;
+  --primary-foreground: #f8faf8;
+  --primary-soft: #ebf4f0;
+  --primary-border: #c5ddd3;
+
+  --accent: #f0f4ef;
+  --accent-foreground: #1b2420;
+  --amber: #c28224;
+  --amber-soft: #fbf4e6;
+  --amber-border: #ecd6ad;
+  --danger: #b84239;
+  --danger-soft: #fbeeed;
+
+  --shadow-surface: 0 1px 2px rgba(24, 38, 30, 0.04), 0 8px 24px -14px rgba(24, 38, 30, 0.08);
+  --shadow-elevated: 0 12px 36px -12px rgba(24, 38, 30, 0.16), 0 2px 8px rgba(24, 38, 30, 0.05);
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  html {
+    color-scheme: light;
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--background);
+    background-image:
+      radial-gradient(ellipse 70% 45% at 15% 0%, rgba(215, 232, 224, 0.45), transparent 70%),
+      radial-gradient(ellipse 60% 40% at 85% 0%, rgba(235, 240, 231, 0.55), transparent 70%);
+    color: var(--foreground);
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="checkbox"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--ring) 70%, transparent);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.surface-card {
+  background-color: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-surface);
+}
+
+.surface-popover {
+  background-color: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-elevated);
+}
+
+/* Custom animated SVG checkbox */
+@keyframes checkDraw {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes checkPop {
+  0% {
+    transform: scale(0.9);
+  }
+  55% {
+    transform: scale(1.09);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.checkbox-pop {
+  animation: checkPop 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.checkbox-path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 0;
+  animation: checkDraw 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Radix Dialog / Popover / Select animations */
+@keyframes overlayShow {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes contentShow {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -48%) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+@keyframes popoverShow {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateX(18px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes panelFade {
+  from {
+    opacity: 0.45;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.dialog-overlay[data-state="open"] {
+  animation: overlayShow 160ms ease-out;
+}
+
+.dialog-content[data-state="open"] {
+  animation: contentShow 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.popover-content[data-state="open"] {
+  animation: popoverShow 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.toast-item {
+  animation: toastIn 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.panel-enter {
+  animation: panelFade 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Subtle custom scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cfd8cc;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #b7c4b3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .checkbox-pop,
+  .checkbox-path,
+  .dialog-overlay,
+  .dialog-content,
+  .popover-content,
+  .toast-item,
+  .panel-enter {
+    animation: none !important;
+    transition: none !important;
+  }
+}
