@@ -171,4 +171,59 @@ test.describe('WinterCheck E2E', () => {
 
     expect(errors).toEqual([])
   })
+
+  test('installable PWA manifest, icons, Service Worker registration, and offline reload work cleanly', async ({
+    page,
+    context,
+  }) => {
+    await page.goto('/')
+
+    // 1. Verify manifest link and contents
+    const manifestHref = await page.locator('link[rel="manifest"]').getAttribute('href')
+    expect(manifestHref).toBeTruthy()
+    const manifestRes = await page.request.get(new URL(manifestHref!, page.url()).toString())
+    expect(manifestRes.status()).toBe(200)
+    const manifest = (await manifestRes.json()) as {
+      short_name: string
+      display: string
+      icons: Array<{ src: string; sizes: string }>
+    }
+    expect(manifest.short_name).toBe('WinterCheck')
+    expect(manifest.display).toBe('standalone')
+    expect(manifest.icons.length).toBeGreaterThanOrEqual(3)
+
+    // Verify every declared icon + apple-touch-icon is served with 200
+    for (const icon of manifest.icons) {
+      const iconUrl = new URL(icon.src, page.url()).toString()
+      const res = await page.request.get(iconUrl)
+      expect(res.status(), `Icon ${icon.src} should return 200`).toBe(200)
+    }
+    const appleIconRes = await page.request.get(new URL('./apple-touch-icon.png', page.url()).toString())
+    expect(appleIconRes.status()).toBe(200)
+
+    // 2. Wait for Service Worker to register and control the page
+    const swState = await page.evaluate(async () => {
+      const reg = await navigator.serviceWorker.ready
+      return {
+        hasActive: Boolean(reg.active),
+        state: reg.active?.state ?? null,
+      }
+    })
+    expect(swState.hasActive).toBe(true)
+
+    // Reload once so the active SW controls the document
+    await page.reload()
+    const isControlled = await page.evaluate(() => Boolean(navigator.serviceWorker.controller))
+    expect(isControlled).toBe(true)
+
+    // 3. Go offline and reload — app must still render from Service Worker cache and show offline badge
+    await context.setOffline(true)
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await expect(page.getByRole('heading', { name: 'WinterCheck' })).toBeVisible()
+    await expect(page.locator('#offline-status-badge')).toBeVisible()
+
+    // 4. Restore online state
+    await context.setOffline(false)
+    await expect(page.locator('#offline-status-badge')).toHaveCount(0)
+  })
 })

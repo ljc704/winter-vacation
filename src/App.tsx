@@ -13,6 +13,7 @@ import {
 import { ToastProvider } from '@/components/ui/toast'
 import { useToast } from '@/components/ui/toast-context'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { usePwa } from '@/hooks/usePwa'
 import {
   addDays,
   formatShortDate,
@@ -67,6 +68,28 @@ function WinterCheckApp() {
   const noteInputRef = React.useRef<HTMLTextAreaElement>(null)
   const goalInputRef = React.useRef<HTMLInputElement>(null)
   const isFirstRenderRef = React.useRef(true)
+
+  const pwa = usePwa({
+    onOfflineReady: () => {
+      pushToast({
+        title: '已啟用離線 PWA 模式',
+        description: '無網路時也可開啟並記錄，所有資料即時儲存於本機。',
+        tone: 'success',
+      })
+    },
+    onNeedRefresh: (applyUpdate) => {
+      pushToast({
+        title: 'WinterCheck 有新版本可用',
+        description: '點擊立即更新以套用最新功能。',
+        tone: 'info',
+        actionLabel: '立即更新',
+        onAction: () => {
+          void applyUpdate()
+        },
+        duration: 12000,
+      })
+    },
+  })
 
   // Local-first immediate persistence
   React.useEffect(() => {
@@ -663,6 +686,15 @@ function WinterCheckApp() {
         overview={overview}
         syncState={syncState}
         syncConfig={syncConfig}
+        canInstallPwa={pwa.canInstall}
+        isOnline={pwa.isOnline}
+        onInstallPwa={() => {
+          void pwa.installApp().then((result) => {
+            if (result === 'accepted') {
+              pushToast({ title: '已將 WinterCheck 安裝為 App', tone: 'success' })
+            }
+          })
+        }}
         onOpenRecap={() => openRecap('stats')}
         onOpenHabits={() => setHabitsDialogOpen(true)}
         onOpenSettings={openSettings}

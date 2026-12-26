@@ -4,9 +4,11 @@ import {
   Cloud,
   CloudAlert,
   CloudOff,
+  Download,
   Loader2,
   Settings2,
   SlidersHorizontal,
+  WifiOff,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -20,6 +22,9 @@ interface HeaderProps {
   overview: VacationOverview
   syncState: SyncState
   syncConfig: SyncConfig
+  canInstallPwa: boolean
+  isOnline: boolean
+  onInstallPwa: () => void
   onOpenRecap: () => void
   onOpenHabits: () => void
   onOpenSettings: (tab?: 'range' | 'backup' | 'sync') => void
@@ -30,6 +35,9 @@ export const Header: React.FC<HeaderProps> = ({
   overview,
   syncState,
   syncConfig,
+  canInstallPwa,
+  isOnline,
+  onInstallPwa,
   onOpenRecap,
   onOpenHabits,
   onOpenSettings,
@@ -130,6 +138,32 @@ export const Header: React.FC<HeaderProps> = ({
               {overview.overallPercentage}%
             </span>
           </div>
+
+          {/* Offline Indicator */}
+          {!isOnline && (
+            <span
+              id="offline-status-badge"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-amber-border bg-amber-soft px-3 text-xs font-medium text-[#9b6518]"
+              title="目前處於離線狀態，所有資料仍會即時儲存於本機"
+            >
+              <WifiOff className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">離線模式</span>
+            </span>
+          )}
+
+          {/* Install PWA Button (shown when browser exposes install prompt) */}
+          {canInstallPwa && (
+            <Button
+              id="btn-install-pwa"
+              variant="default"
+              size="default"
+              onClick={onInstallPwa}
+              title="將 WinterCheck 安裝為獨立桌面／手機 App"
+            >
+              <Download className="h-4 w-4" />
+              <span className="hidden sm:inline">安裝 App</span>
+            </Button>
+          )}
 
           {/* Sync Status Button */}
           <Tooltip>

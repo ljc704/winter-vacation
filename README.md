@@ -20,6 +20,9 @@
   - `←` / `→` 切換前一天／後一天、`T` 跳回今天、`N` 聚焦待辦輸入、`J` 聚焦今日記事、`G` 聚焦寒假大目標、`R` 開啟寒假回顧。
 - **全面自訂 UI 元件（禁用原生互動元件）**
   - 自訂 SVG 動畫核取方塊、Radix Dialog 居中遮罩彈窗、自訂淺色月曆 Date Picker、Radix Select 浮動選單與右上角自動消失 Toast。
+- **離線可用 PWA（可安裝為獨立 App）**
+  - 內建 Web App Manifest、高解析 PNG / Maskable / Apple Touch 圖示與 Workbox Service Worker 快取。
+  - 電腦版 Chrome／Edge 與 Android 支援一鍵「安裝 App」，iOS Safari 可透過「分享 → 加入主畫面」安裝；無網路時仍可正常開啟與紀錄，部署新版本時自動提示更新。
 - **本地優先儲存與雲端備份**
   - 即時寫入瀏覽器 `localStorage`，支援 JSON 匯出／匯入、Google Sheets + Apps Script（內建 `Code.gs` 範本）與 GitHub Gist 私人備份。
 
