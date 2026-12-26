@@ -1,5 +1,13 @@
 import * as React from 'react'
-import { Cloud, CloudAlert, CloudOff, Loader2, Settings2, SlidersHorizontal } from 'lucide-react'
+import {
+  BookOpen,
+  Cloud,
+  CloudAlert,
+  CloudOff,
+  Loader2,
+  Settings2,
+  SlidersHorizontal,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatShortDate, formatTimeShort } from '@/lib/date'
@@ -12,6 +20,7 @@ interface HeaderProps {
   overview: VacationOverview
   syncState: SyncState
   syncConfig: SyncConfig
+  onOpenRecap: () => void
   onOpenHabits: () => void
   onOpenSettings: (tab?: 'range' | 'backup' | 'sync') => void
 }
@@ -21,17 +30,18 @@ export const Header: React.FC<HeaderProps> = ({
   overview,
   syncState,
   syncConfig,
+  onOpenRecap,
   onOpenHabits,
   onOpenSettings,
 }) => {
   const statusCopy = React.useMemo(() => {
     if (overview.phase === 'upcoming') {
-      return `距離寒假 ${formatShortDate(settings.startDate)} 還有 ${overview.daysUntilStart} 天`
+      return `距離寒假 ${formatShortDate(settings.startDate)} 還有 ${overview.daysUntilStart} 天 · 應打卡 ${overview.checkInDays} 天`
     }
     if (overview.phase === 'ended') {
-      return `寒假已結束 · 共 ${overview.totalDays} 天`
+      return `寒假已結束 · 共 ${overview.totalDays} 天（應打卡 ${overview.checkInDays} 天）`
     }
-    return `寒假第 ${overview.dayNumber} 天 · 共 ${overview.totalDays} 天`
+    return `寒假第 ${overview.dayNumber} 天 · 共 ${overview.totalDays} 天（應打卡 ${overview.checkInDays} 天）`
   }, [overview, settings.startDate])
 
   const syncMeta = React.useMemo(() => {
@@ -70,7 +80,7 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <header className="sticky top-0 z-30 border-b border-border/80 bg-[#f7f8f5]/85 backdrop-blur-md">
-      <div className="mx-auto flex max-w-[1400px] flex-wrap items-center justify-between gap-4 px-5 py-3.5 lg:px-8">
+      <div className="mx-auto flex max-w-[1400px] flex-wrap items-center justify-between gap-3 px-5 py-3.5 lg:px-8">
         {/* Brand & Vacation Progress */}
         <div className="flex min-w-0 items-center gap-3.5">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-[0_6px_16px_-6px_rgba(47,111,94,0.5)]">
@@ -100,15 +110,15 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
 
-        {/* Center/Right Controls */}
-        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+        {/* Right Controls */}
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
           {/* Overall Completion Rate */}
-          <div className="hidden items-center gap-3 rounded-xl border border-border bg-card px-3.5 py-1.5 md:flex">
+          <div className="hidden items-center gap-3 rounded-xl border border-border bg-card px-3.5 py-1.5 xl:flex">
             <div className="flex flex-col">
               <span className="text-[11px] font-medium text-muted-foreground">總體完成率</span>
               <div className="mt-1 h-1.5 w-24 overflow-hidden rounded-full bg-muted">
                 <div
-                  className="h-full rounded-full bg-primary transition-all duration-300 ease-out"
+                  className="h-full rounded-full bg-primary transition-[width] duration-300 ease-out"
                   style={{ width: `${overview.overallPercentage}%` }}
                 />
               </div>
@@ -134,11 +144,24 @@ export const Header: React.FC<HeaderProps> = ({
                 )}
               >
                 {syncMeta.icon}
-                <span className="tabular-nums">{syncMeta.label}</span>
+                <span className="tabular-nums hidden md:inline">{syncMeta.label}</span>
               </button>
             </TooltipTrigger>
             <TooltipContent>{syncMeta.tip}</TooltipContent>
           </Tooltip>
+
+          {/* Winter Recap */}
+          <Button
+            id="btn-open-recap"
+            variant="outline"
+            size="default"
+            onClick={onOpenRecap}
+            title="寒假回顧與記事時間軸（快捷鍵 R）"
+          >
+            <BookOpen className="h-4 w-4 text-primary" />
+            <span className="hidden sm:inline">寒假回顧</span>
+            <span className="sm:hidden">回顧</span>
+          </Button>
 
           {/* Manage Habits */}
           <Button
@@ -149,7 +172,7 @@ export const Header: React.FC<HeaderProps> = ({
           >
             <SlidersHorizontal className="h-4 w-4" />
             <span className="hidden sm:inline">管理固定打卡</span>
-            <span className="sm:hidden">打卡項目</span>
+            <span className="sm:hidden">打卡</span>
           </Button>
 
           {/* Backup & Settings */}

@@ -1,9 +1,12 @@
 import * as React from 'react'
 import {
+  BookOpen,
   Check,
   ChevronLeft,
   ChevronRight,
+  Coffee,
   Flame,
+  NotebookPen,
   Pencil,
   Plus,
   Sparkles,
@@ -25,25 +28,35 @@ import { cn } from '@/lib/utils'
 interface DailyPanelProps {
   data: WinterCheckData
   selectedDate: string
+  todoInputRef: React.RefObject<HTMLInputElement | null>
+  noteInputRef: React.RefObject<HTMLTextAreaElement | null>
   onShiftDay: (delta: number) => void
+  onToggleCustomRestDay: (dateStr: string) => void
   onToggleHabit: (habitId: string) => void
   onAddTodo: (title: string) => void
   onToggleTodo: (todoId: string) => void
   onEditTodo: (todoId: string, title: string) => void
   onDeleteTodo: (todoId: string) => void
+  onChangeNote: (note: string) => void
   onOpenHabits: () => void
+  onOpenRecapJournal: () => void
 }
 
 export const DailyPanel: React.FC<DailyPanelProps> = ({
   data,
   selectedDate,
+  todoInputRef,
+  noteInputRef,
   onShiftDay,
+  onToggleCustomRestDay,
   onToggleHabit,
   onAddTodo,
   onToggleTodo,
   onEditTodo,
   onDeleteTodo,
+  onChangeNote,
   onOpenHabits,
+  onOpenRecapJournal,
 }) => {
   const [todoInput, setTodoInput] = React.useState('')
   const [editingTodoId, setEditingTodoId] = React.useState<string | null>(null)
@@ -63,6 +76,9 @@ export const DailyPanel: React.FC<DailyPanelProps> = ({
 
   const inVacation = isDateInRange(selectedDate, startDate, endDate)
   const vacationDayNum = inVacation ? diffDays(startDate, selectedDate) + 1 : null
+  const isCustomRest = data.settings.customRestDays.includes(selectedDate)
+  const isFixedRest = stats.isRestDay && stats.restReason !== 'custom'
+  const noteValue = record.note ?? ''
 
   const handleSubmitTodo = () => {
     const trimmed = todoInput.trim()
@@ -89,12 +105,12 @@ export const DailyPanel: React.FC<DailyPanelProps> = ({
   return (
     <aside
       aria-label="當日清單與打卡區"
-      className="surface-card flex flex-col gap-6 rounded-2xl p-5 sm:p-6"
+      className="surface-card flex flex-col gap-5 rounded-2xl p-5 sm:p-6"
     >
       {/* Selected Date Header & Progress */}
       <div className="flex flex-col gap-4 border-b border-border pb-5">
-        <div className="flex items-start justify-between gap-3">
-          <div>
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h2
                 id="selected-date-heading"
@@ -114,11 +130,28 @@ export const DailyPanel: React.FC<DailyPanelProps> = ({
                   寒假期間外
                 </span>
               )}
+              {stats.restReason === 'cny' && (
+                <span className="rounded-md bg-[#f7e3dc] px-2 py-0.5 text-xs font-semibold text-[#a84433]">
+                  春節 · {stats.lunarLabel ?? '連假'}
+                </span>
+              )}
             </div>
             <p className="tabular-nums mt-1 text-xs text-muted-foreground">{selectedDate}</p>
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1.5">
+            {!isFixedRest && (
+              <Button
+                id="btn-toggle-rest-day"
+                variant={isCustomRest ? 'soft' : 'outline'}
+                size="sm"
+                onClick={() => onToggleCustomRestDay(selectedDate)}
+                title={isCustomRest ? '恢復為一般打卡日' : '將這一天設為臨時休假（免打卡且不斷連）'}
+              >
+                <Coffee className="h-3.5 w-3.5" />
+                {isCustomRest ? '取消休假' : '設為休假'}
+              </Button>
+            )}
             <Button
               id="btn-prev-day"
               variant="outline"
@@ -140,49 +173,88 @@ export const DailyPanel: React.FC<DailyPanelProps> = ({
           </div>
         </div>
 
-        {/* Daily Progress Bar */}
-        <div className="space-y-2">
-          <div className="flex items-baseline justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-foreground">當日完成度</span>
-              <span className="tabular-nums text-xs text-muted-foreground">
-                {stats.completed} / {stats.total} 項完成
+        {/* Daily Progress Bar or Rest Day Banner */}
+        {stats.isRestDay ? (
+          <div
+            id="rest-day-banner"
+            className={cn(
+              'flex flex-col gap-2 rounded-xl border px-4 py-3',
+              stats.restReason === 'cny'
+                ? 'border-[#efd6ce] bg-[#fdf4f1]'
+                : 'border-[#dde3dc] bg-[#f4f6f3]',
+            )}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Coffee
+                  className={cn(
+                    'h-4 w-4 shrink-0',
+                    stats.restReason === 'cny' ? 'text-[#b5503e]' : 'text-primary',
+                  )}
+                />
+                <span className="text-xs font-semibold text-foreground">
+                  {stats.restReason === 'cny'
+                    ? `春節免打卡（${stats.lunarLabel ?? '過年連假'}）`
+                    : stats.restReason === 'weekend'
+                      ? '週末免打卡日'
+                      : '臨時休假日'}
+                </span>
+              </div>
+              {stats.bonusHabitsCount > 0 && (
+                <span className="tabular-nums inline-flex items-center gap-1 rounded-full bg-primary-soft px-2 py-0.5 text-[11px] font-semibold text-primary">
+                  <Sparkles className="h-3 w-3" />
+                  休假加分 +{stats.bonusHabitsCount}
+                </span>
+              )}
+            </div>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              今天不用打卡，不會扣總體完成率也不會中斷連續天數；仍可自由記錄待辦與今日記事，若有打卡將計為加分。
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            <div className="flex items-baseline justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-foreground">當日完成度</span>
+                <span className="tabular-nums text-xs text-muted-foreground">
+                  {stats.completed} / {stats.total} 項完成
+                </span>
+              </div>
+              <span
+                id="daily-completion-percentage"
+                className={cn(
+                  'tabular-nums text-lg font-bold tracking-tight',
+                  stats.status === 'complete'
+                    ? 'text-primary'
+                    : stats.status === 'partial'
+                      ? 'text-[#9b6518]'
+                      : 'text-muted-foreground',
+                )}
+              >
+                {stats.percentage}%
               </span>
             </div>
-            <span
-              id="daily-completion-percentage"
-              className={cn(
-                'tabular-nums text-lg font-bold tracking-tight',
-                stats.status === 'complete'
-                  ? 'text-primary'
-                  : stats.status === 'partial'
-                    ? 'text-[#9b6518]'
-                    : 'text-muted-foreground',
-              )}
-            >
-              {stats.percentage}%
-            </span>
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
+              <div
+                className={cn(
+                  'h-full rounded-full transition-[width,background-color] duration-300 ease-out',
+                  stats.status === 'complete'
+                    ? 'bg-primary'
+                    : stats.status === 'partial'
+                      ? 'bg-amber'
+                      : 'bg-transparent',
+                )}
+                style={{ width: `${stats.percentage}%` }}
+              />
+            </div>
+            {stats.status === 'complete' && stats.total > 0 && (
+              <p className="inline-flex items-center gap-1.5 text-xs font-medium text-primary">
+                <Sparkles className="h-3.5 w-3.5" />
+                本日打卡與待辦全部完成！
+              </p>
+            )}
           </div>
-          <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
-            <div
-              className={cn(
-                'h-full rounded-full transition-all duration-300 ease-out',
-                stats.status === 'complete'
-                  ? 'bg-primary'
-                  : stats.status === 'partial'
-                    ? 'bg-amber'
-                    : 'bg-transparent',
-              )}
-              style={{ width: `${stats.percentage}%` }}
-            />
-          </div>
-          {stats.status === 'complete' && stats.total > 0 && (
-            <p className="inline-flex items-center gap-1.5 text-xs font-medium text-primary">
-              <Sparkles className="h-3.5 w-3.5" />
-              本日打卡與待辦全部完成！
-            </p>
-          )}
-        </div>
+        )}
       </div>
 
       {/* Track 1: Daily Habits */}
@@ -193,6 +265,9 @@ export const DailyPanel: React.FC<DailyPanelProps> = ({
             <span className="tabular-nums rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
               {stats.completedHabitsCount} / {stats.totalHabitsCount}
             </span>
+            {stats.isRestDay && (
+              <span className="text-[11px] font-medium text-muted-foreground">自由選填</span>
+            )}
           </div>
           <button
             type="button"
@@ -224,7 +299,9 @@ export const DailyPanel: React.FC<DailyPanelProps> = ({
                     'group flex cursor-pointer items-center gap-3.5 rounded-xl border px-3.5 py-3 transition-[background-color,border-color] duration-150 ease-out select-none',
                     checked
                       ? 'border-primary-border bg-primary-soft/85'
-                      : 'border-border bg-card hover:border-[#cdd7ca] hover:bg-[#fafbf9]',
+                      : stats.isRestDay
+                        ? 'border-dashed border-[#d9dfd6] bg-[#fafbf9] hover:border-[#c3cdc0]'
+                        : 'border-border bg-card hover:border-[#cdd7ca] hover:bg-[#fafbf9]',
                   )}
                 >
                   <CustomCheckbox
@@ -240,7 +317,11 @@ export const DailyPanel: React.FC<DailyPanelProps> = ({
                       <span
                         className={cn(
                           'truncate text-[15px] font-medium transition-colors',
-                          checked ? 'text-[#2b5145] line-through decoration-primary/45' : 'text-foreground',
+                          checked
+                            ? 'text-[#2b5145] line-through decoration-primary/45'
+                            : stats.isRestDay
+                              ? 'text-muted-foreground'
+                              : 'text-foreground',
                         )}
                       >
                         {habit.title}
@@ -258,25 +339,33 @@ export const DailyPanel: React.FC<DailyPanelProps> = ({
 
                   {/* Streak Pill */}
                   <div className="shrink-0">
-                    {streak.current > 0 ? (
+                    {streak.isCompletedOnSelected && streak.current > 0 ? (
                       <span
                         className="tabular-nums inline-flex items-center gap-1 rounded-full bg-white/85 px-2.5 py-1 text-xs font-semibold text-primary ring-1 ring-primary-border"
-                        title={`截至 ${selectedDate} 已連續打卡 ${streak.current} 天`}
+                        title={`截至 ${selectedDate} 已連續打卡 ${streak.current} 天（自動跳過休假日）`}
                       >
                         <Flame className="h-3.5 w-3.5 text-amber" />
                         連 {streak.current} 天
                       </span>
+                    ) : streak.isPreservedByRestDay ? (
+                      <span
+                        className="tabular-nums inline-flex items-center gap-1 rounded-full bg-[#eef2ee] px-2.5 py-1 text-[11px] font-medium text-[#476058]"
+                        title={`休假日保護連續紀錄中（目前連 ${streak.current} 天）`}
+                      >
+                        <Coffee className="h-3 w-3 text-primary" />
+                        保連 {streak.current} 天
+                      </span>
                     ) : streak.pendingTodayStreak > 0 ? (
                       <span
                         className="tabular-nums inline-flex items-center gap-1 rounded-full bg-amber-soft px-2.5 py-1 text-[11px] font-medium text-[#9b6518]"
-                        title={`前一天已連續 ${streak.pendingTodayStreak} 天，今日打卡即可延續`}
+                        title={`上一個打卡日已連續 ${streak.pendingTodayStreak} 天，今日打卡即可延續`}
                       >
                         <Flame className="h-3 w-3 text-amber" />
                         待續 {streak.pendingTodayStreak} 天
                       </span>
                     ) : (
                       <span className="tabular-nums text-[11px] font-medium text-muted-foreground/65">
-                        0 天
+                        {stats.isRestDay ? '免打卡' : '0 天'}
                       </span>
                     )}
                   </div>
@@ -302,6 +391,7 @@ export const DailyPanel: React.FC<DailyPanelProps> = ({
         {/* Quick-Add Input */}
         <div className="flex items-center gap-2">
           <input
+            ref={todoInputRef}
             id="todo-quick-input"
             type="text"
             value={todoInput}
@@ -312,7 +402,7 @@ export const DailyPanel: React.FC<DailyPanelProps> = ({
                 handleSubmitTodo()
               }
             }}
-            placeholder="輸入單次待辦，按 Enter 新增…"
+            placeholder="輸入單次待辦，按 Enter 新增（快捷鍵 N）…"
             className="h-10 min-w-0 flex-1 rounded-xl border border-input bg-card px-3.5 text-sm text-foreground placeholder:text-muted-foreground/70 transition-colors hover:border-[#bcc7b8] focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/25"
           />
           <Button
@@ -330,7 +420,7 @@ export const DailyPanel: React.FC<DailyPanelProps> = ({
 
         {/* Todo List */}
         {record.todos.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-border bg-[#fafbf9] px-4 py-5 text-center">
+          <div className="rounded-xl border border-dashed border-border bg-[#fafbf9] px-4 py-4 text-center">
             <p className="text-xs font-medium text-muted-foreground">
               今日還沒有單次待辦，可在上方快速新增
             </p>
@@ -344,7 +434,7 @@ export const DailyPanel: React.FC<DailyPanelProps> = ({
                   key={todo.id}
                   data-todo-id={todo.id}
                   className={cn(
-                    'group flex items-center gap-3 rounded-xl border px-3.5 py-2.5 transition-all duration-150',
+                    'group flex items-center gap-3 rounded-xl border px-3.5 py-2.5 transition-[background-color,border-color] duration-150',
                     todo.done
                       ? 'border-primary-border/80 bg-primary-soft/55'
                       : 'border-border bg-card hover:border-[#cdd7ca]',
@@ -435,6 +525,39 @@ export const DailyPanel: React.FC<DailyPanelProps> = ({
             })}
           </div>
         )}
+      </div>
+
+      {/* Track 3: Daily Journal / Notes */}
+      <div className="space-y-2.5 border-t border-border pt-5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <NotebookPen className="h-4 w-4 text-primary" />
+            <h3 className="text-sm font-bold text-foreground">今日記事</h3>
+            {noteValue.trim().length > 0 && (
+              <span className="tabular-nums text-[11px] font-medium text-muted-foreground">
+                · {noteValue.trim().length} 字
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onOpenRecapJournal}
+            className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+          >
+            <BookOpen className="h-3.5 w-3.5" />
+            時間軸回顧
+          </button>
+        </div>
+
+        <textarea
+          ref={noteInputRef}
+          id="daily-note-input"
+          rows={4}
+          value={noteValue}
+          onChange={(e) => onChangeNote(e.target.value)}
+          placeholder="記下今天發生的事、讀書心得或任何想留下的備忘（快捷鍵 J，輸入即時儲存）…"
+          className="w-full resize-y rounded-xl border border-input bg-[#fbfcfa] px-3.5 py-2.5 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground/70 transition-colors hover:border-[#bcc7b8] focus:border-primary focus:bg-card focus:outline-none focus:ring-2 focus:ring-ring/25"
+        />
       </div>
     </aside>
   )

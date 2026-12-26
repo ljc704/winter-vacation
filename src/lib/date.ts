@@ -16,6 +16,20 @@ export interface MonthDescriptor {
 const WEEKDAYS_ZH = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'] as const
 const WEEKDAY_HEADERS_ZH = ['日', '一', '二', '三', '四', '五', '六'] as const
 
+/** Taiwan 2027 (ROC 116) Lunar New Year holiday labels (Feb 4 – Feb 10) */
+export const CNY_2027_LABELS: Record<string, string> = {
+  '2027-02-04': '小年夜',
+  '2027-02-05': '除夕',
+  '2027-02-06': '初一',
+  '2027-02-07': '初二',
+  '2027-02-08': '初三',
+  '2027-02-09': '初四',
+  '2027-02-10': '初五',
+}
+
+export const DEFAULT_CNY_START = '2027-02-04'
+export const DEFAULT_CNY_END = '2027-02-10'
+
 export { WEEKDAY_HEADERS_ZH }
 
 export function isValidDateStr(value: string): boolean {
@@ -55,13 +69,25 @@ export function diffDays(fromStr: string, toStr: string): number {
   return Math.round((utcB - utcA) / 86_400_000)
 }
 
-export function getDefaultVacationRange(): { startDate: string; endDate: string } {
+export function isWeekendDate(dateStr: string): boolean {
+  const day = parseLocalDate(dateStr).getDay()
+  return day === 0 || day === 6
+}
+
+export function getDefaultVacationRange(): {
+  startDate: string
+  endDate: string
+  cnyStartDate: string
+  cnyEndDate: string
+} {
   const now = new Date()
-  // From October onward, default to the upcoming January 11 winter vacation.
+  // From October onward, default to the upcoming January 11 – February 21 winter vacation.
   const targetYear = now.getMonth() >= 9 ? now.getFullYear() + 1 : now.getFullYear()
   return {
     startDate: `${targetYear}-01-11`,
-    endDate: `${targetYear}-02-20`,
+    endDate: `${targetYear}-02-21`,
+    cnyStartDate: targetYear === 2027 ? DEFAULT_CNY_START : `${targetYear}-02-04`,
+    cnyEndDate: targetYear === 2027 ? DEFAULT_CNY_END : `${targetYear}-02-10`,
   }
 }
 

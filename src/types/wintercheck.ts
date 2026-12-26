@@ -1,7 +1,13 @@
 export interface WinterCheckSettings {
+  schemaVersion?: number
   startDate: string
   endDate: string
   theme: 'light'
+  skipWeekends: boolean
+  skipCny: boolean
+  cnyStartDate: string
+  cnyEndDate: string
+  customRestDays: string[]
 }
 
 export interface Habit {
@@ -20,6 +26,7 @@ export interface TodoItem {
 export interface DayRecord {
   completedHabits: string[]
   todos: TodoItem[]
+  note?: string
 }
 
 export interface WinterCheckData {
@@ -39,6 +46,15 @@ export interface SyncConfig {
 
 export type SyncState = 'local' | 'syncing' | 'synced' | 'error'
 
+export type RestReason = 'cny' | 'weekend' | 'custom' | null
+
+export interface RestDayInfo {
+  isRestDay: boolean
+  reason: RestReason
+  label: string | null
+  lunarLabel: string | null
+}
+
 export interface DayStats {
   total: number
   completed: number
@@ -47,7 +63,13 @@ export interface DayStats {
   totalHabitsCount: number
   completedTodosCount: number
   totalTodosCount: number
-  status: 'complete' | 'partial' | 'empty'
+  hasNote: boolean
+  isRestDay: boolean
+  restReason: RestReason
+  restLabel: string | null
+  lunarLabel: string | null
+  bonusHabitsCount: number
+  status: 'complete' | 'partial' | 'empty' | 'rest'
 }
 
 export const HABIT_TAGS = ['語言', '檢定', '學業', '閱讀', '健康', '生活', '其他'] as const

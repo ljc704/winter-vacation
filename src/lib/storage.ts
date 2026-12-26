@@ -1,33 +1,53 @@
 import {
+  CNY_2027_LABELS,
   addDays,
   diffDays,
   getDefaultVacationRange,
   getTodayStr,
+  isDateInRange,
   isValidDateStr,
+  isWeekendDate,
 } from '@/lib/date'
 import type {
   DayRecord,
   DayStats,
   Habit,
+  RestDayInfo,
   SyncConfig,
   TodoItem,
   WinterCheckData,
+  WinterCheckSettings,
 } from '@/types/wintercheck'
 
 export const DATA_STORAGE_KEY = 'wintercheck_data_v1'
 export const SYNC_STORAGE_KEY = 'wintercheck_sync_v1'
+export const CURRENT_SCHEMA_VERSION = 2
 
 export function createEmptyDayRecord(): DayRecord {
-  return { completedHabits: [], todos: [] }
+  return { completedHabits: [], todos: [], note: '' }
+}
+
+export function isRecordEmpty(record: DayRecord): boolean {
+  return (
+    record.completedHabits.length === 0 &&
+    record.todos.length === 0 &&
+    !(record.note && record.note.trim().length > 0)
+  )
 }
 
 export function createDefaultData(): WinterCheckData {
-  const { startDate, endDate } = getDefaultVacationRange()
+  const { startDate, endDate, cnyStartDate, cnyEndDate } = getDefaultVacationRange()
   return {
     settings: {
+      schemaVersion: CURRENT_SCHEMA_VERSION,
       startDate,
       endDate,
       theme: 'light',
+      skipWeekends: true,
+      skipCny: true,
+      cnyStartDate,
+      cnyEndDate,
+      customRestDays: [],
     },
     habits: [
       { id: 'h_1', title: '讀英文', tag: '語言', active: true },
@@ -58,16 +78,49 @@ export function validateAndNormalizeData(raw: unknown): WinterCheckData | null {
   const rawSettings = obj.settings
   if (!rawSettings || typeof rawSettings !== 'object') return null
   const s = rawSettings as Record<string, unknown>
+
+  const prevVersion = typeof s.schemaVersion === 'number' ? s.schemaVersion : 1
   const startDate =
     typeof s.startDate === 'string' && isValidDateStr(s.startDate)
       ? s.startDate
       : defaults.settings.startDate
-  const endDate =
+
+  let endDate =
     typeof s.endDate === 'string' && isValidDateStr(s.endDate) && s.endDate >= startDate
       ? s.endDate
       : defaults.settings.endDate >= startDate
         ? defaults.settings.endDate
-        : addDays(startDate, 40)
+        : addDays(startDate, 41)
+
+  // Seamless v1 -> v2 upgrade: update the old default 2/20 end date to 2/21
+  if (prevVersion < 2 && startDate.endsWith('-01-11') && endDate.endsWith('-02-20')) {
+    endDate = `${endDate.slice(0, 4)}-02-21`
+  }
+
+  const skipWeekends = typeof s.skipWeekends === 'boolean' ? s.skipWeekends : true
+  const skipCny = typeof s.skipCny === 'boolean' ? s.skipCny : true
+  const cnyStartDate =
+    typeof s.cnyStartDate === 'string' && isValidDateStr(s.cnyStartDate)
+      ? s.cnyStartDate
+      : defaults.settings.cnyStartDate
+  const cnyEndDate =
+    typeof s.cnyEndDate === 'string' &&
+    isValidDateStr(s.cnyEndDate) &&
+    s.cnyEndDate >= cnyStartDate
+      ? s.cnyEndDate
+      : defaults.settings.cnyEndDate >= cnyStartDate
+        ? defaults.settings.cnyEndDate
+        : addDays(cnyStartDate, 6)
+
+  const customRestDays = Array.isArray(s.customRestDays)
+    ? Array.from(
+        new Set(
+          s.customRestDays.filter(
+            (d): d is string => typeof d === 'string' && isValidDateStr(d),
+          ),
+        ),
+      ).sort()
+    : []
 
   if (!Array.isArray(obj.habits)) return null
   const habits: Habit[] = []
@@ -108,17 +161,29 @@ export function validateAndNormalizeData(raw: unknown): WinterCheckData | null {
           })
         }
       }
-      if (completedHabits.length > 0 || todos.length > 0) {
-        records[dateKey] = { completedHabits, todos }
+      const note = typeof rec.note === 'string' ? rec.note : ''
+      const normalizedRec: DayRecord = {
+        completedHabits,
+        todos,
+        ...(note.trim().length > 0 ? { note } : {}),
+      }
+      if (!isRecordEmpty(normalizedRec)) {
+        records[dateKey] = normalizedRec
       }
     }
   }
 
   return {
     settings: {
+      schemaVersion: CURRENT_SCHEMA_VERSION,
       startDate,
       endDate,
       theme: 'light',
+      skipWeekends,
+      skipCny,
+      cnyStartDate,
+      cnyEndDate,
+      customRestDays,
     },
     habits,
     records,
@@ -177,6 +242,44 @@ export function getDayRecord(data: WinterCheckData, dateStr: string): DayRecord 
   return data.records[dateStr] ?? createEmptyDayRecord()
 }
 
+export function getRestDayInfo(settings: WinterCheckSettings, dateStr: string): RestDayInfo {
+  const lunarLabel = CNY_2027_LABELS[dateStr] ?? null
+
+  if (settings.skipCny && isDateInRange(dateStr, settings.cnyStartDate, settings.cnyEndDate)) {
+    return {
+      isRestDay: true,
+      reason: 'cny',
+      label: lunarLabel ?? '春節',
+      lunarLabel,
+    }
+  }
+
+  if (settings.customRestDays.includes(dateStr)) {
+    return {
+      isRestDay: true,
+      reason: 'custom',
+      label: '休假',
+      lunarLabel,
+    }
+  }
+
+  if (settings.skipWeekends && isWeekendDate(dateStr)) {
+    return {
+      isRestDay: true,
+      reason: 'weekend',
+      label: '週末',
+      lunarLabel,
+    }
+  }
+
+  return {
+    isRestDay: false,
+    reason: null,
+    label: null,
+    lunarLabel,
+  }
+}
+
 export function getApplicableHabitsForDay(data: WinterCheckData, dateStr: string): Habit[] {
   const completedSet = new Set(getDayRecord(data, dateStr).completedHabits)
   return data.habits.filter((h) => h.active || completedSet.has(h.id))
@@ -184,6 +287,7 @@ export function getApplicableHabitsForDay(data: WinterCheckData, dateStr: string
 
 export function computeDayStats(data: WinterCheckData, dateStr: string): DayStats {
   const record = getDayRecord(data, dateStr)
+  const restInfo = getRestDayInfo(data.settings, dateStr)
   const completedSet = new Set(record.completedHabits)
   const applicableHabits = getApplicableHabitsForDay(data, dateStr)
 
@@ -191,6 +295,29 @@ export function computeDayStats(data: WinterCheckData, dateStr: string): DayStat
   const completedHabitsCount = applicableHabits.filter((h) => completedSet.has(h.id)).length
   const totalTodosCount = record.todos.length
   const completedTodosCount = record.todos.filter((t) => t.done).length
+  const hasNote = Boolean(record.note && record.note.trim().length > 0)
+
+  if (restInfo.isRestDay) {
+    const total = totalTodosCount
+    const completed = completedTodosCount
+    const percentage = total === 0 ? 0 : Math.round((completed / total) * 100)
+    return {
+      total,
+      completed,
+      percentage,
+      completedHabitsCount,
+      totalHabitsCount,
+      completedTodosCount,
+      totalTodosCount,
+      hasNote,
+      isRestDay: true,
+      restReason: restInfo.reason,
+      restLabel: restInfo.label,
+      lunarLabel: restInfo.lunarLabel,
+      bonusHabitsCount: completedHabitsCount,
+      status: 'rest',
+    }
+  }
 
   const total = totalHabitsCount + totalTodosCount
   const completed = completedHabitsCount + completedTodosCount
@@ -211,6 +338,12 @@ export function computeDayStats(data: WinterCheckData, dateStr: string): DayStat
     totalHabitsCount,
     completedTodosCount,
     totalTodosCount,
+    hasNote,
+    isRestDay: false,
+    restReason: null,
+    restLabel: null,
+    lunarLabel: restInfo.lunarLabel,
+    bonusHabitsCount: 0,
     status,
   }
 }
@@ -219,51 +352,105 @@ export interface HabitStreakInfo {
   current: number
   isCompletedOnSelected: boolean
   pendingTodayStreak: number
+  isPreservedByRestDay: boolean
 }
 
+/**
+ * Computes consecutive completion days for a habit up to `referenceDate`,
+ * skipping rest days (weekends, CNY, custom rest days) so streaks never break on days off.
+ * Optional bonus completions on rest days still add +1 to the streak.
+ */
 export function computeHabitStreak(
   data: WinterCheckData,
   habitId: string,
   referenceDate: string,
 ): HabitStreakInfo {
-  const isCompletedOnSelected = Boolean(data.records[referenceDate]?.completedHabits.includes(habitId))
+  const isDone = (d: string) => Boolean(data.records[d]?.completedHabits.includes(habitId))
+  const isRest = (d: string) => getRestDayInfo(data.settings, d).isRestDay
 
-  if (isCompletedOnSelected) {
+  const walkBack = (startCursor: string): number => {
     let count = 0
-    let cursor = referenceDate
-    while (data.records[cursor]?.completedHabits.includes(habitId) && count < 365) {
-      count += 1
-      cursor = addDays(cursor, -1)
+    let cursor = startCursor
+    let steps = 0
+    while (steps < 365) {
+      if (isDone(cursor)) {
+        count += 1
+        cursor = addDays(cursor, -1)
+        steps += 1
+        continue
+      }
+      if (isRest(cursor)) {
+        cursor = addDays(cursor, -1)
+        steps += 1
+        continue
+      }
+      break
     }
+    return count
+  }
+
+  const completedToday = isDone(referenceDate)
+  const restToday = isRest(referenceDate)
+
+  if (completedToday) {
+    const count = walkBack(referenceDate)
     return {
       current: count,
       isCompletedOnSelected: true,
       pendingTodayStreak: count,
+      isPreservedByRestDay: false,
     }
   }
 
-  let prevCount = 0
-  let cursor = addDays(referenceDate, -1)
-  while (data.records[cursor]?.completedHabits.includes(habitId) && prevCount < 365) {
-    prevCount += 1
-    cursor = addDays(cursor, -1)
+  const prevCount = walkBack(addDays(referenceDate, -1))
+  if (restToday) {
+    return {
+      current: prevCount,
+      isCompletedOnSelected: false,
+      pendingTodayStreak: prevCount,
+      isPreservedByRestDay: prevCount > 0,
+    }
   }
+
   return {
     current: 0,
     isCompletedOnSelected: false,
     pendingTodayStreak: prevCount,
+    isPreservedByRestDay: false,
   }
+}
+
+export interface HabitRecapStat {
+  habit: Habit
+  completedCount: number
+  bonusCount: number
+  bestStreak: number
+  completionRate: number
+}
+
+export interface JournalEntry {
+  dateStr: string
+  note: string
+  todos: TodoItem[]
+  completedHabitsCount: number
+  totalHabitsCount: number
+  restInfo: RestDayInfo
 }
 
 export interface VacationOverview {
   totalDays: number
+  checkInDays: number
+  restDays: number
   phase: 'upcoming' | 'active' | 'ended'
   dayNumber: number
   daysUntilStart: number
   overallPercentage: number
   completeDays: number
   partialDays: number
+  bonusCheckIns: number
+  notesCount: number
   totalTodosRecorded: number
+  completedTodosCount: number
   recordedDays: number
 }
 
@@ -288,9 +475,14 @@ export function computeVacationOverview(data: WinterCheckData): VacationOverview
     dayNumber = diffDays(startDate, today) + 1
   }
 
+  let checkInDays = 0
+  let restDays = 0
   let completeDays = 0
   let partialDays = 0
+  let bonusCheckIns = 0
+  let notesCount = 0
   let totalTodosRecorded = 0
+  let completedTodosCount = 0
   let recordedDays = 0
   let sumCompleted = 0
   let sumTotal = 0
@@ -298,14 +490,27 @@ export function computeVacationOverview(data: WinterCheckData): VacationOverview
   for (let i = 0; i < totalDays; i++) {
     const d = addDays(startDate, i)
     const stats = computeDayStats(data, d)
+
+    if (stats.hasNote) notesCount += 1
+    totalTodosRecorded += stats.totalTodosCount
+    completedTodosCount += stats.completedTodosCount
+
+    if (stats.isRestDay) {
+      restDays += 1
+      bonusCheckIns += stats.bonusHabitsCount
+      if (stats.bonusHabitsCount > 0 || stats.totalTodosCount > 0 || stats.hasNote) {
+        recordedDays += 1
+      }
+      continue
+    }
+
+    checkInDays += 1
     if (stats.status === 'complete') completeDays += 1
     else if (stats.status === 'partial') partialDays += 1
-    totalTodosRecorded += stats.totalTodosCount
 
     const hasActivity = stats.completed > 0 || stats.totalTodosCount > 0
-    if (hasActivity) recordedDays += 1
+    if (hasActivity || stats.hasNote) recordedDays += 1
 
-    // Calculate overall completion rate across elapsed days + any days with user activity.
     if ((phase !== 'upcoming' && d <= today) || hasActivity) {
       sumCompleted += stats.completed
       sumTotal += stats.total
@@ -316,15 +521,91 @@ export function computeVacationOverview(data: WinterCheckData): VacationOverview
 
   return {
     totalDays,
+    checkInDays,
+    restDays,
     phase,
     dayNumber,
     daysUntilStart,
     overallPercentage,
     completeDays,
     partialDays,
+    bonusCheckIns,
+    notesCount,
     totalTodosRecorded,
+    completedTodosCount,
     recordedDays,
   }
+}
+
+export function computeHabitRecapStats(data: WinterCheckData): HabitRecapStat[] {
+  const { startDate, endDate } = data.settings
+  const totalDays = Math.max(1, diffDays(startDate, endDate) + 1)
+
+  const dates: string[] = []
+  let checkInDays = 0
+  for (let i = 0; i < totalDays; i++) {
+    const d = addDays(startDate, i)
+    dates.push(d)
+    if (!getRestDayInfo(data.settings, d).isRestDay) {
+      checkInDays += 1
+    }
+  }
+
+  return data.habits.map((habit) => {
+    let completedCount = 0
+    let bonusCount = 0
+    let bestStreak = 0
+    let running = 0
+
+    for (const d of dates) {
+      const done = Boolean(data.records[d]?.completedHabits.includes(habit.id))
+      const rest = getRestDayInfo(data.settings, d).isRestDay
+      if (done) {
+        completedCount += 1
+        if (rest) bonusCount += 1
+        running += 1
+        if (running > bestStreak) bestStreak = running
+      } else if (!rest) {
+        running = 0
+      }
+    }
+
+    const regularDone = completedCount - bonusCount
+    const completionRate =
+      checkInDays === 0 ? 0 : Math.min(100, Math.round((regularDone / checkInDays) * 100))
+
+    return {
+      habit,
+      completedCount,
+      bonusCount,
+      bestStreak,
+      completionRate,
+    }
+  })
+}
+
+export function getJournalEntries(data: WinterCheckData): JournalEntry[] {
+  const entries: JournalEntry[] = []
+  const allDates = Object.keys(data.records).sort((a, b) => b.localeCompare(a))
+
+  for (const dateStr of allDates) {
+    const rec = data.records[dateStr]
+    if (!rec) continue
+    const note = rec.note?.trim() ?? ''
+    if (!note && rec.todos.length === 0) continue
+
+    const stats = computeDayStats(data, dateStr)
+    entries.push({
+      dateStr,
+      note,
+      todos: rec.todos,
+      completedHabitsCount: stats.completedHabitsCount,
+      totalHabitsCount: stats.totalHabitsCount,
+      restInfo: getRestDayInfo(data.settings, dateStr),
+    })
+  }
+
+  return entries
 }
 
 export function exportDataAsJsonFile(data: WinterCheckData): void {

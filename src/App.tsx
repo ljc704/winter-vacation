@@ -3,15 +3,28 @@ import { CalendarGrid } from '@/components/CalendarGrid'
 import { DailyPanel } from '@/components/DailyPanel'
 import { Header } from '@/components/Header'
 import { ManageHabitsDialog } from '@/components/ManageHabitsDialog'
-import { SettingsDialog, type SettingsTab } from '@/components/SettingsDialog'
+import { RecapDialog, type RecapTab } from '@/components/RecapDialog'
+import {
+  SettingsDialog,
+  type ScheduleSettingsPatch,
+  type SettingsTab,
+} from '@/components/SettingsDialog'
 import { ToastProvider } from '@/components/ui/toast'
 import { useToast } from '@/components/ui/toast-context'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { addDays, getTodayStr, isDateInRange, parseLocalDate, shiftMonth } from '@/lib/date'
+import {
+  addDays,
+  formatShortDate,
+  getTodayStr,
+  isDateInRange,
+  parseLocalDate,
+  shiftMonth,
+} from '@/lib/date'
 import {
   computeVacationOverview,
   createDefaultData,
   createEmptyDayRecord,
+  isRecordEmpty,
   loadData,
   loadSyncConfig,
   saveData,
@@ -46,7 +59,11 @@ function WinterCheckApp() {
   const [habitsDialogOpen, setHabitsDialogOpen] = React.useState(false)
   const [settingsDialogOpen, setSettingsDialogOpen] = React.useState(false)
   const [settingsTab, setSettingsTab] = React.useState<SettingsTab>('range')
+  const [recapDialogOpen, setRecapDialogOpen] = React.useState(false)
+  const [recapTab, setRecapTab] = React.useState<RecapTab>('stats')
 
+  const todoInputRef = React.useRef<HTMLInputElement>(null)
+  const noteInputRef = React.useRef<HTMLTextAreaElement>(null)
   const isFirstRenderRef = React.useRef(true)
 
   // Local-first immediate persistence
@@ -109,6 +126,91 @@ function WinterCheckApp() {
     [viewMonth, viewYear],
   )
 
+  const openRecap = React.useCallback((tab: RecapTab = 'stats') => {
+    setRecapTab(tab)
+    setRecapDialogOpen(true)
+  }, [])
+
+  const openSettings = React.useCallback((tab: SettingsTab = 'range') => {
+    setSettingsTab(tab)
+    setSettingsDialogOpen(true)
+  }, [])
+
+  // Desktop keyboard shortcuts (ArrowLeft / ArrowRight / T / N / J / R)
+  React.useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      if (habitsDialogOpen || settingsDialogOpen || recapDialogOpen) return
+
+      const target = e.target as HTMLElement | null
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return
+      }
+
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault()
+        handleShiftDay(-1)
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault()
+        handleShiftDay(1)
+      } else if (e.key === 't' || e.key === 'T') {
+        e.preventDefault()
+        selectDate(getTodayStr())
+      } else if (e.key === 'n' || e.key === 'N') {
+        e.preventDefault()
+        todoInputRef.current?.focus()
+      } else if (e.key === 'j' || e.key === 'J') {
+        e.preventDefault()
+        noteInputRef.current?.focus()
+      } else if (e.key === 'r' || e.key === 'R') {
+        e.preventDefault()
+        openRecap('stats')
+      }
+    }
+
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [habitsDialogOpen, handleShiftDay, openRecap, recapDialogOpen, selectDate, settingsDialogOpen])
+
+  const handleToggleCustomRestDay = React.useCallback(
+    (dateStr: string) => {
+      const exists = data.settings.customRestDays.includes(dateStr)
+      setData((prev) => {
+        const nextRest = exists
+          ? prev.settings.customRestDays.filter((d) => d !== dateStr)
+          : [...prev.settings.customRestDays, dateStr].sort()
+        return {
+          ...prev,
+          settings: {
+            ...prev.settings,
+            customRestDays: nextRest,
+          },
+        }
+      })
+
+      if (exists) {
+        pushToast({
+          title: `已取消 ${formatShortDate(dateStr)} 臨時休假`,
+          description: '此日已恢復為一般打卡日。',
+          tone: 'info',
+        })
+      } else {
+        pushToast({
+          title: `已將 ${formatShortDate(dateStr)} 設為臨時休假`,
+          description: '今天免打卡，不會扣總體完成率也不會中斷連續天數。',
+          tone: 'success',
+        })
+      }
+    },
+    [data.settings.customRestDays, pushToast],
+  )
+
   const handleToggleHabit = React.useCallback(
     (habitId: string) => {
       setData((prev) => {
@@ -117,11 +219,12 @@ function WinterCheckApp() {
         const nextCompleted = exists
           ? current.completedHabits.filter((id) => id !== habitId)
           : [...current.completedHabits, habitId]
+        const nextRec = { ...current, completedHabits: nextCompleted }
         const nextRecords = { ...prev.records }
-        if (nextCompleted.length === 0 && current.todos.length === 0) {
+        if (isRecordEmpty(nextRec)) {
           delete nextRecords[selectedDate]
         } else {
-          nextRecords[selectedDate] = { ...current, completedHabits: nextCompleted }
+          nextRecords[selectedDate] = nextRec
         }
         return { ...prev, records: nextRecords }
       })
@@ -202,11 +305,12 @@ function WinterCheckApp() {
         const current = prev.records[targetDate]
         if (!current) return prev
         const nextTodos = current.todos.filter((t) => t.id !== todoId)
+        const nextRec = { ...current, todos: nextTodos }
         const nextRecords = { ...prev.records }
-        if (current.completedHabits.length === 0 && nextTodos.length === 0) {
+        if (isRecordEmpty(nextRec)) {
           delete nextRecords[targetDate]
         } else {
-          nextRecords[targetDate] = { ...current, todos: nextTodos }
+          nextRecords[targetDate] = nextRec
         }
         return { ...prev, records: nextRecords }
       })
@@ -233,6 +337,27 @@ function WinterCheckApp() {
       })
     },
     [data.records, pushToast, selectedDate],
+  )
+
+  const handleChangeNote = React.useCallback(
+    (note: string) => {
+      setData((prev) => {
+        const current = prev.records[selectedDate] ?? createEmptyDayRecord()
+        const nextRec = {
+          completedHabits: current.completedHabits,
+          todos: current.todos,
+          ...(note.length > 0 ? { note } : {}),
+        }
+        const nextRecords = { ...prev.records }
+        if (isRecordEmpty(nextRec)) {
+          delete nextRecords[selectedDate]
+        } else {
+          nextRecords[selectedDate] = nextRec
+        }
+        return { ...prev, records: nextRecords }
+      })
+    },
+    [selectedDate],
   )
 
   const handleAddHabit = React.useCallback(
@@ -273,8 +398,9 @@ function WinterCheckApp() {
         const nextRecords: WinterCheckData['records'] = {}
         for (const [dateKey, rec] of Object.entries(prev.records)) {
           const filteredHabits = rec.completedHabits.filter((hId) => hId !== id)
-          if (filteredHabits.length > 0 || rec.todos.length > 0) {
-            nextRecords[dateKey] = { ...rec, completedHabits: filteredHabits }
+          const nextRec = { ...rec, completedHabits: filteredHabits }
+          if (!isRecordEmpty(nextRec)) {
+            nextRecords[dateKey] = nextRec
           }
         }
         return {
@@ -288,15 +414,14 @@ function WinterCheckApp() {
     [pushToast],
   )
 
-  const handleUpdateRange = React.useCallback(
-    (startDate: string, endDate: string) => {
+  const handleUpdateSchedule = React.useCallback(
+    (patch: ScheduleSettingsPatch) => {
       setData((prev) => ({
         ...prev,
-        settings: { ...prev.settings, startDate, endDate },
+        settings: { ...prev.settings, ...patch },
       }))
-      selectDate(startDate)
     },
-    [selectDate],
+    [],
   )
 
   const handleImportData = React.useCallback(
@@ -408,11 +533,6 @@ function WinterCheckApp() {
     }
   }, [pushToast, selectDate, syncConfig.gistId, syncConfig.githubToken])
 
-  const openSettings = React.useCallback((tab: SettingsTab = 'range') => {
-    setSettingsTab(tab)
-    setSettingsDialogOpen(true)
-  }, [])
-
   return (
     <div className="flex min-h-screen flex-col">
       <Header
@@ -420,6 +540,7 @@ function WinterCheckApp() {
         overview={overview}
         syncState={syncState}
         syncConfig={syncConfig}
+        onOpenRecap={() => openRecap('stats')}
         onOpenHabits={() => setHabitsDialogOpen(true)}
         onOpenSettings={openSettings}
       />
@@ -439,26 +560,76 @@ function WinterCheckApp() {
               setViewYear(y)
               setViewMonth(m)
             }}
+            onJumpToToday={() => selectDate(getTodayStr())}
             onJumpToStart={() => selectDate(data.settings.startDate)}
           />
 
           <DailyPanel
             data={data}
             selectedDate={selectedDate}
+            todoInputRef={todoInputRef}
+            noteInputRef={noteInputRef}
             onShiftDay={handleShiftDay}
+            onToggleCustomRestDay={handleToggleCustomRestDay}
             onToggleHabit={handleToggleHabit}
             onAddTodo={handleAddTodo}
             onToggleTodo={handleToggleTodo}
             onEditTodo={handleEditTodo}
             onDeleteTodo={handleDeleteTodo}
+            onChangeNote={handleChangeNote}
             onOpenHabits={() => setHabitsDialogOpen(true)}
+            onOpenRecapJournal={() => openRecap('timeline')}
           />
         </div>
       </main>
 
-      <footer className="mx-auto w-full max-w-[1400px] px-5 pb-6 pt-2 text-center text-xs text-muted-foreground/80 lg:px-8">
-        WinterCheck · 資料預設即時儲存於瀏覽器 localStorage · 單次待辦不跨日順延
+      <footer className="mx-auto flex w-full max-w-[1400px] flex-wrap items-center justify-between gap-2 px-5 pb-6 pt-2 text-xs text-muted-foreground/80 lg:px-8">
+        <span>WinterCheck · 本地優先儲存 · 六日與過年自動免打卡不斷連</span>
+        <div className="hidden flex-wrap items-center gap-3 md:flex">
+          <span className="inline-flex items-center gap-1">
+            <kbd className="rounded border border-border bg-card px-1.5 py-0.5 font-sans text-[10px] font-semibold text-foreground">
+              ←
+            </kbd>
+            <kbd className="rounded border border-border bg-card px-1.5 py-0.5 font-sans text-[10px] font-semibold text-foreground">
+              →
+            </kbd>
+            換日
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <kbd className="rounded border border-border bg-card px-1.5 py-0.5 font-sans text-[10px] font-semibold text-foreground">
+              T
+            </kbd>
+            今天
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <kbd className="rounded border border-border bg-card px-1.5 py-0.5 font-sans text-[10px] font-semibold text-foreground">
+              N
+            </kbd>
+            待辦
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <kbd className="rounded border border-border bg-card px-1.5 py-0.5 font-sans text-[10px] font-semibold text-foreground">
+              J
+            </kbd>
+            記事
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <kbd className="rounded border border-border bg-card px-1.5 py-0.5 font-sans text-[10px] font-semibold text-foreground">
+              R
+            </kbd>
+            回顧
+          </span>
+        </div>
       </footer>
+
+      <RecapDialog
+        open={recapDialogOpen}
+        onOpenChange={setRecapDialogOpen}
+        initialTab={recapTab}
+        data={data}
+        overview={overview}
+        onJumpToDate={selectDate}
+      />
 
       <ManageHabitsDialog
         open={habitsDialogOpen}
@@ -476,7 +647,8 @@ function WinterCheckApp() {
         data={data}
         syncConfig={syncConfig}
         isSyncing={syncState === 'syncing'}
-        onUpdateRange={handleUpdateRange}
+        onUpdateSchedule={handleUpdateSchedule}
+        onRemoveCustomRestDay={handleToggleCustomRestDay}
         onImportData={handleImportData}
         onResetData={handleResetData}
         onUpdateSyncConfig={(patch) => setSyncConfig((prev) => ({ ...prev, ...patch }))}
