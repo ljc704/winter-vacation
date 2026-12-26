@@ -1,13 +1,12 @@
 import * as React from 'react'
 import {
+  BookOpen,
   Check,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ChevronUp,
   Coffee,
   Flame,
-  ListTodo,
+  NotebookPen,
   Pencil,
   Plus,
   Sparkles,
@@ -30,7 +29,7 @@ interface DailyPanelProps {
   data: WinterCheckData
   selectedDate: string
   todoInputRef: React.RefObject<HTMLInputElement | null>
-  backlogInputRef: React.RefObject<HTMLInputElement | null>
+  noteInputRef: React.RefObject<HTMLTextAreaElement | null>
   onShiftDay: (delta: number) => void
   onToggleCustomRestDay: (dateStr: string) => void
   onToggleHabit: (habitId: string) => void
@@ -38,18 +37,16 @@ interface DailyPanelProps {
   onToggleTodo: (todoId: string) => void
   onEditTodo: (todoId: string, title: string) => void
   onDeleteTodo: (todoId: string) => void
-  onAddBacklogTodo: (title: string) => void
-  onToggleBacklogTodo: (id: string) => void
-  onEditBacklogTodo: (id: string, title: string) => void
-  onDeleteBacklogTodo: (id: string) => void
+  onChangeNote: (note: string) => void
   onOpenHabits: () => void
+  onOpenRecapJournal: () => void
 }
 
 export const DailyPanel: React.FC<DailyPanelProps> = ({
   data,
   selectedDate,
   todoInputRef,
-  backlogInputRef,
+  noteInputRef,
   onShiftDay,
   onToggleCustomRestDay,
   onToggleHabit,
@@ -57,20 +54,13 @@ export const DailyPanel: React.FC<DailyPanelProps> = ({
   onToggleTodo,
   onEditTodo,
   onDeleteTodo,
-  onAddBacklogTodo,
-  onToggleBacklogTodo,
-  onEditBacklogTodo,
-  onDeleteBacklogTodo,
+  onChangeNote,
   onOpenHabits,
+  onOpenRecapJournal,
 }) => {
   const [todoInput, setTodoInput] = React.useState('')
   const [editingTodoId, setEditingTodoId] = React.useState<string | null>(null)
   const [editingTodoTitle, setEditingTodoTitle] = React.useState('')
-
-  const [backlogExpanded, setBacklogExpanded] = React.useState(true)
-  const [backlogInput, setBacklogInput] = React.useState('')
-  const [editingBacklogId, setEditingBacklogId] = React.useState<string | null>(null)
-  const [editingBacklogTitle, setEditingBacklogTitle] = React.useState('')
 
   const { startDate, endDate } = data.settings
   const record = getDayRecord(data, selectedDate)
@@ -88,11 +78,7 @@ export const DailyPanel: React.FC<DailyPanelProps> = ({
   const vacationDayNum = inVacation ? diffDays(startDate, selectedDate) + 1 : null
   const isCustomRest = data.settings.customRestDays.includes(selectedDate)
   const isFixedRest = stats.isRestDay && stats.restReason !== 'custom'
-
-  const backlogDoneCount = React.useMemo(
-    () => data.backlogTodos.filter((b) => b.done).length,
-    [data.backlogTodos],
-  )
+  const noteValue = record.note ?? ''
 
   const handleSubmitTodo = () => {
     const trimmed = todoInput.trim()
@@ -111,26 +97,9 @@ export const DailyPanel: React.FC<DailyPanelProps> = ({
     setEditingTodoTitle('')
   }
 
-  const handleSubmitBacklog = () => {
-    const trimmed = backlogInput.trim()
-    if (!trimmed) return
-    onAddBacklogTodo(trimmed)
-    setBacklogInput('')
-  }
-
-  const commitBacklogEdit = () => {
-    if (!editingBacklogId) return
-    const trimmed = editingBacklogTitle.trim()
-    if (trimmed) {
-      onEditBacklogTodo(editingBacklogId, trimmed)
-    }
-    setEditingBacklogId(null)
-    setEditingBacklogTitle('')
-  }
-
   return (
     <aside
-      aria-label="當日清單與總待辦"
+      aria-label="當日清單與打卡區"
       className="surface-card flex flex-col gap-5 rounded-2xl p-5 sm:p-6"
     >
       {/* Top: Selected Date Header & Progress */}
@@ -283,7 +252,7 @@ export const DailyPanel: React.FC<DailyPanelProps> = ({
         )}
       </div>
 
-      {/* Upper Section: Flat Daily Habits (No tags/categories) */}
+      {/* Upper: Flat Daily Habits */}
       <div className="space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -397,7 +366,7 @@ export const DailyPanel: React.FC<DailyPanelProps> = ({
         )}
       </div>
 
-      {/* Middle Section: Date-bound Daily To-Do (No rollover) */}
+      {/* Middle: Date-bound Daily To-Do */}
       <div className="space-y-2.5 border-t border-border pt-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -552,184 +521,38 @@ export const DailyPanel: React.FC<DailyPanelProps> = ({
         )}
       </div>
 
-      {/* Lower Section: Vacation Backlog To-Do (Undated, collapsible, independently scrollable) */}
-      <section aria-label="寒假總待辦" className="space-y-3 border-t border-border pt-5">
+      {/* Lower: Daily Journal */}
+      <div className="space-y-2.5 border-t border-border pt-5">
         <div className="flex items-center justify-between gap-2">
-          <button
-            id="btn-toggle-backlog"
-            type="button"
-            aria-expanded={backlogExpanded}
-            onClick={() => setBacklogExpanded((v) => !v)}
-            className="flex items-center gap-2 text-left"
-          >
-            <ListTodo className="h-4 w-4 text-primary" />
-            <h3 className="text-sm font-bold text-foreground">寒假總待辦</h3>
-            <span className="tabular-nums rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
-              {backlogDoneCount} / {data.backlogTodos.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setBacklogExpanded((v) => !v)}
-            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          >
-            <span>{backlogExpanded ? '收合' : '展開'}</span>
-            {backlogExpanded ? (
-              <ChevronUp className="h-3.5 w-3.5" />
-            ) : (
-              <ChevronDown className="h-3.5 w-3.5" />
+          <div className="flex items-center gap-1.5">
+            <NotebookPen className="h-4 w-4 text-primary" />
+            <h3 className="text-sm font-bold text-foreground">今日記事</h3>
+            {noteValue.trim().length > 0 && (
+              <span className="tabular-nums text-[11px] font-medium text-muted-foreground">
+                · {noteValue.trim().length} 字
+              </span>
             )}
+          </div>
+          <button
+            type="button"
+            onClick={onOpenRecapJournal}
+            className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+          >
+            <BookOpen className="h-3.5 w-3.5" />
+            時間軸回顧
           </button>
         </div>
 
-        {backlogExpanded && (
-          <div className="space-y-2.5">
-            {/* Backlog Quick-Add Input */}
-            <div className="flex items-center gap-2">
-              <input
-                ref={backlogInputRef}
-                id="backlog-quick-input"
-                type="text"
-                value={backlogInput}
-                onChange={(e) => setBacklogInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                    e.preventDefault()
-                    handleSubmitBacklog()
-                  }
-                }}
-                placeholder="新增寒假總待辦，按 Enter（快捷鍵 G）…"
-                className="h-9 min-w-0 flex-1 rounded-xl border border-input bg-card px-3.5 text-sm text-foreground placeholder:text-muted-foreground/70 transition-colors hover:border-[#bcc7b8] focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/25"
-              />
-              <Button
-                id="btn-add-backlog"
-                variant="soft"
-                size="sm"
-                disabled={!backlogInput.trim()}
-                onClick={handleSubmitBacklog}
-                className="h-9 shrink-0 rounded-xl px-3.5"
-              >
-                <Plus className="h-4 w-4" />
-                新增
-              </Button>
-            </div>
-
-            {data.backlogTodos.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-border bg-[#fafbf9] px-4 py-4 text-center">
-                <p className="text-xs font-medium text-muted-foreground">
-                  尚無寒假總待辦，隨時新增整個寒假想完成的事
-                </p>
-              </div>
-            ) : (
-              <div className="max-h-[300px] space-y-1.5 overflow-y-auto pr-1">
-                {data.backlogTodos.map((item) => {
-                  const isEditing = editingBacklogId === item.id
-                  return (
-                    <div
-                      key={item.id}
-                      data-backlog-id={item.id}
-                      className={cn(
-                        'group flex items-center gap-3 rounded-xl border px-3.5 py-2.5 transition-[background-color,border-color] duration-150',
-                        item.done
-                          ? 'border-primary-border/80 bg-primary-soft/55'
-                          : 'border-border bg-card hover:border-[#cdd7ca]',
-                      )}
-                    >
-                      <CustomCheckbox
-                        id={`backlog-check-${item.id}`}
-                        checked={item.done}
-                        ariaLabel={`寒假總待辦：${item.title}`}
-                        onCheckedChange={() => onToggleBacklogTodo(item.id)}
-                        size="md"
-                      />
-
-                      {isEditing ? (
-                        <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                          <input
-                            type="text"
-                            value={editingBacklogTitle}
-                            autoFocus
-                            onChange={(e) => setEditingBacklogTitle(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                                e.preventDefault()
-                                commitBacklogEdit()
-                              } else if (e.key === 'Escape') {
-                                setEditingBacklogId(null)
-                                setEditingBacklogTitle('')
-                              }
-                            }}
-                            className="h-8 min-w-0 flex-1 rounded-lg border border-primary bg-card px-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring/25"
-                          />
-                          <button
-                            type="button"
-                            aria-label="儲存總待辦"
-                            onClick={commitBacklogEdit}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-primary-soft text-primary hover:bg-[#dcece5]"
-                          >
-                            <Check className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            aria-label="取消編輯"
-                            onClick={() => {
-                              setEditingBacklogId(null)
-                              setEditingBacklogTitle('')
-                            }}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      ) : (
-                        <>
-                          <span
-                            onClick={() => onToggleBacklogTodo(item.id)}
-                            onDoubleClick={() => {
-                              setEditingBacklogId(item.id)
-                              setEditingBacklogTitle(item.title)
-                            }}
-                            className={cn(
-                              'min-w-0 flex-1 cursor-pointer text-sm leading-snug transition-colors',
-                              item.done
-                                ? 'text-[#396054] line-through decoration-primary/45'
-                                : 'text-foreground',
-                            )}
-                          >
-                            {item.title}
-                          </span>
-                          <div className="flex shrink-0 items-center gap-0.5 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
-                            <button
-                              type="button"
-                              aria-label={`編輯總待辦：${item.title}`}
-                              onClick={() => {
-                                setEditingBacklogId(item.id)
-                                setEditingBacklogTitle(item.title)
-                              }}
-                              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              aria-label={`刪除總待辦：${item.title}`}
-                              onClick={() => onDeleteBacklogTodo(item.id)}
-                              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-danger-soft hover:text-danger"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-          </div>
-        )}
-      </section>
+        <textarea
+          ref={noteInputRef}
+          id="daily-note-input"
+          rows={4}
+          value={noteValue}
+          onChange={(e) => onChangeNote(e.target.value)}
+          placeholder="記下今天發生的事、讀書心得或想留下的備忘（快捷鍵 J，輸入即時儲存）…"
+          className="w-full resize-y rounded-xl border border-input bg-[#fbfcfa] px-3.5 py-2.5 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground/70 transition-colors hover:border-[#bcc7b8] focus:border-primary focus:bg-card focus:outline-none focus:ring-2 focus:ring-ring/25"
+        />
+      </div>
     </aside>
   )
 }

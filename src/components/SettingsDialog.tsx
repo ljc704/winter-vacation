@@ -397,7 +397,7 @@ const SettingsDialogBody: React.FC<
             </p>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
               <span className="tabular-nums text-xs text-muted-foreground">
-                {data.habits.length} 個打卡習慣 · {data.backlogTodos.length} 項寒假總待辦 ·{' '}
+                {data.habits.length} 個打卡習慣 · {data.backlogTodos.length} 項寒假目標 ·{' '}
                 {Object.keys(data.records).length} 天有紀錄
               </span>
               <Button

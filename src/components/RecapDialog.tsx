@@ -92,7 +92,7 @@ const RecapDialogBody: React.FC<RecapDialogProps> = ({
       '',
       `- 有效打卡全完成：${overview.completeDays} / ${overview.checkInDays} 天（總體完成率 ${overview.overallPercentage}%）`,
       `- 休假免打卡天數：${overview.restDays} 天${overview.bonusCheckIns > 0 ? `（休假加分打卡 +${overview.bonusCheckIns} 次）` : ''}`,
-      `- 寒假總待辦完成：${overview.backlogCompletedCount} / ${overview.backlogTotalCount} 項`,
+      `- 寒假目標完成：${overview.backlogCompletedCount} / ${overview.backlogTotalCount} 項`,
       `- 當日單次待辦完成：${overview.completedTodosCount} / ${overview.totalTodosRecorded} 項`,
       `- 寒假記事：${overview.notesCount} 篇`,
       '',
@@ -105,7 +105,7 @@ const RecapDialogBody: React.FC<RecapDialogProps> = ({
     if (data.backlogTodos.length > 0) {
       lines.push(
         '',
-        '## 寒假總待辦',
+        '## 寒假目標',
         ...data.backlogTodos.map((b) => `- [${b.done ? 'x' : ' '}] ${b.title}`),
       )
     }
@@ -143,7 +143,7 @@ const RecapDialogBody: React.FC<RecapDialogProps> = ({
       <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">
         {(
           [
-            { id: 'stats', label: '打卡與總待辦總覽' },
+            { id: 'stats', label: '打卡與目標總覽' },
             { id: 'timeline', label: `記事時間軸（${overview.notesCount}）` },
           ] as const
         ).map((item) => (
@@ -186,7 +186,7 @@ const RecapDialogBody: React.FC<RecapDialogProps> = ({
               </p>
             </div>
             <div className="rounded-xl border border-border bg-card p-3">
-              <span className="text-[11px] font-medium text-muted-foreground">寒假總待辦</span>
+              <span className="text-[11px] font-medium text-muted-foreground">寒假目標</span>
               <p className="tabular-nums mt-1 text-xl font-bold text-primary">
                 {overview.backlogCompletedCount}
                 <span className="ml-0.5 text-xs font-medium text-muted-foreground">
@@ -255,7 +255,7 @@ const RecapDialogBody: React.FC<RecapDialogProps> = ({
           {data.backlogTodos.length > 0 && (
             <div className="space-y-2">
               <h4 className="text-xs font-semibold text-muted-foreground">
-                寒假總待辦進度（已完成 {overview.backlogCompletedCount} / {overview.backlogTotalCount}）
+                寒假目標進度（已完成 {overview.backlogCompletedCount} / {overview.backlogTotalCount}）
               </h4>
               <div className="grid gap-1.5 sm:grid-cols-2">
                 {data.backlogTodos.map((item) => (

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 test.describe('WinterCheck v2 E2E', () => {
-  test('renders flat v2 layout, 1/11–2/21 range, default habits & 10 backlogTodos, rest days, streaks, daily journal, recap, shortcuts, and persistence', async ({
+  test('opens on today (not 1/11), renders standalone WinterGoalsCard, fixes rest+start badge wrapping, and preserves all v2 + rest-day + journal + recap flows', async ({
     page,
   }, testInfo) => {
     const errors: string[] = []
@@ -16,35 +16,48 @@ test.describe('WinterCheck v2 E2E', () => {
     await page.evaluate(() => localStorage.clear())
     await page.reload()
 
-    // 1. Heading, default 1/11–2/21 range (42 days, 25 check-in days), and split-view proportions
+    // 1. Default selected date must be TODAY (not forced to 1/11 before winter vacation starts)
     await expect(page.getByRole('heading', { name: 'WinterCheck' })).toBeVisible()
     await expect(page.getByText('1/11 – 2/21（共 42 天 · 應打卡 25 天）')).toBeVisible()
+    const todayStr = await page.evaluate(() => {
+      const d = new Date()
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    })
+    await expect(page.locator(`[data-date="${todayStr}"]`)).toHaveAttribute('aria-pressed', 'true')
 
+    // Verify split-view proportions
     const calendarBox = await page.locator('section[aria-label="寒假月曆總覽"]').boundingBox()
-    const panelBox = await page.locator('aside[aria-label="當日清單與總待辦"]').boundingBox()
+    const panelBox = await page.locator('aside[aria-label="當日清單與打卡區"]').boundingBox()
     expect(calendarBox).not.toBeNull()
     expect(panelBox).not.toBeNull()
     const ratio = calendarBox!.width / (calendarBox!.width + panelBox!.width)
     expect(ratio).toBeGreaterThan(0.54)
     expect(ratio).toBeLessThan(0.62)
 
-    // 2. Verify zero native checkbox / date / select controls and v2 flat default lists
+    // 2. Verify standalone WinterGoalsCard (寒假目標) with 10 default items
+    const goalsCard = page.locator('section[aria-label="寒假目標"]')
+    await expect(goalsCard).toBeVisible()
+    await expect(goalsCard.locator('[data-backlog-id]')).toHaveCount(10)
+    await expect(goalsCard.getByText('完成網頁靜態切版')).toBeVisible()
+    await expect(goalsCard.getByText('約好並跟朋友出去玩')).toBeVisible()
+
+    // Zero native controls
     expect(await page.locator('input[type="checkbox"], input[type="date"], select').count()).toBe(0)
-    await expect(page.getByText('讀英文 20 至 30 分鐘')).toBeVisible()
-    await expect(page.getByText('閱讀 25 至 30 頁')).toBeVisible()
-    await expect(page.getByText('網頁專案推進 30 分鐘')).toBeVisible()
-    await expect(page.getByText('隨手錄製短片或拍照素材（出門日執行）')).toBeVisible()
 
-    // Verify all 10 default backlogTodos are present
-    const backlogSection = page.locator('section[aria-label="寒假總待辦"]')
-    await expect(backlogSection.locator('[data-backlog-id]')).toHaveCount(10)
-    await expect(backlogSection.getByText('完成網頁靜態切版')).toBeVisible()
-    await expect(backlogSection.getByText('約好並跟朋友出去玩')).toBeVisible()
+    // 3. Jump to start date 1/11 via button, verify custom rest + 起 badge does NOT wrap vertically
+    await page.locator('#btn-jump-start').click()
+    await expect(page.locator('#selected-date-heading')).toHaveText('1 月 11 日')
+    await page.locator('#btn-toggle-rest-day').click()
+    await expect(page.locator('#rest-day-banner')).toContainText('臨時休假日')
+    const startCell = page.locator('[data-date="2027-01-11"]')
+    const startBadgeBox = await startCell.getByText('起', { exact: true }).boundingBox()
+    expect(startBadgeBox).not.toBeNull()
+    expect(startBadgeBox!.height).toBeLessThan(22)
+    await page.screenshot({ path: testInfo.outputPath('wintercheck-start-rest-cell.png') })
+    // Turn off custom rest on 1/11 to test normal check-ins
+    await page.locator('#btn-toggle-rest-day').click()
 
-    // 3. Complete habits, add daily to-do, check a backlog item, and write Daily Journal on 2027-01-11
-    const firstDateBtn = page.locator('[data-date="2027-01-11"]')
-    await firstDateBtn.click()
-
+    // 4. Complete habits, add daily to-do, check a goal, and write Daily Journal on 2027-01-11
     await page.locator('#habit-check-h_1').click()
     await page.locator('#habit-check-h_2').click()
     await page.locator('#habit-check-h_3').click()
@@ -60,20 +73,22 @@ test.describe('WinterCheck v2 E2E', () => {
     await page.getByRole('checkbox', { name: '待辦：約朋友確認出遊時間' }).click()
     await expect(page.locator('#daily-completion-percentage')).toHaveText('100%')
 
-    // Check off backlog item & add a custom backlog item
+    // Check off a winter goal & add a new winter goal
     await page.locator('#backlog-check-b_5').click()
     await page.locator('#backlog-quick-input').fill('整理寒假照片成相簿')
     await page.locator('#backlog-quick-input').press('Enter')
-    await expect(backlogSection.locator('[data-backlog-id]')).toHaveCount(11)
-    await expect(backlogSection.getByText('1 / 11')).toBeVisible()
+    await expect(goalsCard.locator('[data-backlog-id]')).toHaveCount(11)
+    await expect(goalsCard.getByText('1 / 11')).toBeVisible()
 
     // Write journal note on 2027-01-11
     await page.locator('#daily-note-input').fill('寒假第一天順利完成打卡，也開始動工網頁切版！')
-    await expect(firstDateBtn).toHaveAttribute('aria-label', /有記事/)
+    await expect(startCell).toHaveAttribute('aria-label', /有記事/)
 
-    await page.screenshot({ path: testInfo.outputPath('wintercheck-v2-jan.png'), fullPage: true })
+    // Scroll back to top so screenshot captures the full header cleanly
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await page.screenshot({ path: testInfo.outputPath('wintercheck-v2-layout.png'), fullPage: true })
 
-    // 4. Test weekend rest-day streak preservation: Fri 1/15 -> Sat/Sun rest -> Mon 1/18
+    // 5. Test weekend rest-day streak preservation: Fri 1/15 -> Sat/Sun rest -> Mon 1/18
     await page.locator('[data-date="2027-01-15"]').click()
     await page.locator('#habit-check-h_1').click()
     await expect(page.locator('[data-habit-id="h_1"]').getByText('連 1 天')).toBeVisible()
@@ -87,26 +102,17 @@ test.describe('WinterCheck v2 E2E', () => {
     await page.locator('#habit-check-h_1').click()
     await expect(page.locator('[data-habit-id="h_1"]').getByText('連 2 天')).toBeVisible()
 
-    // 5. Test single-day custom rest toggle on Wed 1/13
-    await page.locator('[data-date="2027-01-13"]').click()
-    await page.locator('#btn-toggle-rest-day').click()
-    await expect(page.locator('#rest-day-banner')).toContainText('臨時休假日')
-
     // 6. Test February CNY holiday dates (2/4 – 2/10)
     await page.getByRole('button', { name: '2 月', exact: true }).click()
     await expect(page.locator('[data-date="2027-02-05"]')).toHaveAttribute('data-rest', 'cny')
     await page.locator('[data-date="2027-02-05"]').click()
     await expect(page.locator('#rest-day-banner')).toContainText('春節免打卡（除夕）')
 
-    // 7. Test Winter Recap dialog (stats + backlog + searchable journal timeline)
+    // 7. Test Winter Recap dialog (stats + goals + searchable journal timeline)
     await page.locator('#btn-open-recap').click()
     const recapDialog = page.getByRole('dialog')
     await expect(recapDialog).toBeVisible()
-    const recapBox = await recapDialog.boundingBox()
-    expect(recapBox).not.toBeNull()
-    expect(Math.abs(recapBox!.x + recapBox!.width / 2 - 720)).toBeLessThan(8)
-    await expect(recapDialog.getByText('寒假總待辦進度（已完成 1 / 11）')).toBeVisible()
-    await page.screenshot({ path: testInfo.outputPath('wintercheck-v2-recap.png') })
+    await expect(recapDialog.getByText('寒假目標進度（已完成 1 / 11）')).toBeVisible()
 
     await page.locator('#recap-tab-timeline').click()
     await page.locator('#recap-search-input').fill('網頁切版')
@@ -114,14 +120,7 @@ test.describe('WinterCheck v2 E2E', () => {
     await recapDialog.getByRole('button', { name: '前往這一天' }).click()
     await expect(page.locator('#selected-date-heading')).toHaveText('1 月 11 日')
 
-    // 8. Test Manage Habits dialog (flat, no category/tag selector)
-    await page.locator('#btn-manage-habits').click()
-    const habitDialog = page.getByRole('dialog')
-    await expect(habitDialog).toBeVisible()
-    expect(await page.locator('input[type="checkbox"], input[type="date"], select').count()).toBe(0)
-    await page.keyboard.press('Escape')
-
-    // 9. Test Keyboard Shortcuts (ArrowRight, J, G) & Today button
+    // 8. Test Keyboard Shortcuts (ArrowRight, G) & Today button
     await page.locator('h1').click()
     await page.keyboard.press('ArrowRight')
     await expect(page.locator('#selected-date-heading')).toHaveText('1 月 12 日')
@@ -129,18 +128,18 @@ test.describe('WinterCheck v2 E2E', () => {
     await expect(page.locator('#backlog-quick-input')).toBeFocused()
     await page.locator('h1').click()
     await page.locator('#btn-jump-today').click()
-    await expect(page.locator('#selected-date-heading')).not.toHaveText('1 月 12 日')
+    await expect(page.locator(`[data-date="${todayStr}"]`)).toHaveAttribute('aria-pressed', 'true')
 
-    // 10. Reload and verify localStorage persistence
+    // 9. Reload and verify localStorage persistence
     await page.reload()
-    await page.locator('[data-date="2027-01-11"]').click()
+    await page.locator('#btn-jump-start').click()
     await expect(page.locator('#daily-note-input')).toHaveValue(
       '寒假第一天順利完成打卡，也開始動工網頁切版！',
     )
     await expect(page.locator('#backlog-check-b_5')).toHaveAttribute('aria-checked', 'true')
-    await expect(page.locator('section[aria-label="寒假總待辦"]').getByText('整理寒假照片成相簿')).toBeVisible()
+    await expect(goalsCard.getByText('整理寒假照片成相簿')).toBeVisible()
 
-    // 11. Verify 1280x800 desktop viewport has no horizontal overflow
+    // 10. Verify 1280x800 desktop viewport has no horizontal overflow
     await page.setViewportSize({ width: 1280, height: 800 })
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth,

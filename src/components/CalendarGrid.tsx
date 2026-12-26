@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { CalendarCheck2, ChevronLeft, ChevronRight, Flag, NotebookPen } from 'lucide-react'
+import { CalendarCheck2, ChevronLeft, ChevronRight, Coffee, Flag, NotebookPen } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   WEEKDAY_HEADERS_ZH,
@@ -264,34 +264,37 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
                   {cell.day}
                 </span>
 
-                <div className="flex items-center gap-0.5">
+                <div className="flex shrink-0 items-center gap-0.5">
                   {isCnyRest && (
-                    <span className="rounded bg-[#f5dcd4] px-1 py-0.5 text-[10px] font-bold leading-none text-[#a84433]">
+                    <span className="whitespace-nowrap shrink-0 rounded bg-[#f5dcd4] px-1 py-0.5 text-[10px] font-bold leading-none text-[#a84433]">
                       {stats.lunarLabel ?? '年'}
                     </span>
                   )}
                   {!isCnyRest && isCustomRest && (
-                    <span className="rounded bg-[#e6ece8] px-1 py-0.5 text-[10px] font-semibold leading-none text-[#4c625a]">
-                      休假
+                    <span
+                      title="臨時休假"
+                      className="inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded bg-[#e6ece8] text-[#4c625a]"
+                    >
+                      <Coffee className="h-2.5 w-2.5" aria-hidden="true" />
                     </span>
                   )}
                   {!isCnyRest && !isCustomRest && stats.isRestDay && inVacation && (
-                    <span className="rounded bg-[#e6e9e3] px-1 py-0.5 text-[10px] font-medium leading-none text-[#6e7772]">
+                    <span className="whitespace-nowrap shrink-0 rounded bg-[#e6e9e3] px-1 py-0.5 text-[10px] font-medium leading-none text-[#6e7772]">
                       休
                     </span>
                   )}
                   {isStart && (
-                    <span className="rounded bg-primary/12 px-1 py-0.5 text-[10px] font-bold leading-none text-primary">
+                    <span className="whitespace-nowrap shrink-0 rounded bg-primary/12 px-1 py-0.5 text-[10px] font-bold leading-none text-primary">
                       起
                     </span>
                   )}
                   {isEnd && !isStart && !isCnyRest && (
-                    <span className="rounded bg-primary/12 px-1 py-0.5 text-[10px] font-bold leading-none text-primary">
+                    <span className="whitespace-nowrap shrink-0 rounded bg-primary/12 px-1 py-0.5 text-[10px] font-bold leading-none text-primary">
                       迄
                     </span>
                   )}
                   {isToday && !isStart && !isEnd && !isCnyRest && (
-                    <span className="rounded bg-[#dce6e0] px-1 py-0.5 text-[10px] font-bold leading-none text-[#2b4d42]">
+                    <span className="whitespace-nowrap shrink-0 rounded bg-[#dce6e0] px-1 py-0.5 text-[10px] font-bold leading-none text-[#2b4d42]">
                       今
                     </span>
                   )}

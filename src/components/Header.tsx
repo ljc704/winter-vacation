@@ -92,15 +92,27 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Brand & Vacation Progress */}
         <div className="flex min-w-0 items-center gap-3.5">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-[0_6px_16px_-6px_rgba(47,111,94,0.5)]">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <rect x="13" y="17" width="38" height="34" rx="8" fill="#F8FAF8" />
               <path
-                d="M5.5 12.5L9.8 16.8L18.5 7.8"
-                stroke="currentColor"
-                strokeWidth="2.6"
+                d="M13 25C13 20.5817 16.5817 17 21 17H43C47.4183 17 51 20.5817 51 25V27H13V25Z"
+                fill="#DCECE5"
+              />
+              <rect x="22" y="12" width="4.5" height="9" rx="2.25" fill="#F8FAF8" />
+              <rect x="37.5" y="12" width="4.5" height="9" rx="2.25" fill="#F8FAF8" />
+              <path
+                d="M23.5 38.5L29.5 44.2L41.2 32.5"
+                stroke="#2F6F5E"
+                strokeWidth="4.4"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
-              <circle cx="18.8" cy="5.2" r="1.8" fill="#CBE0D8" />
+              <path
+                d="M50 10.5V16.5M47 13.5H53M48 11.5L52 15.5M52 11.5L48 15.5"
+                stroke="#CBE0D8"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
             </svg>
           </div>
           <div className="min-w-0">

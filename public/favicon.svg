@@ -1,11 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" fill="none">
-  <rect width="36" height="36" rx="10" fill="#2F6F5E" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="16" fill="#2F6F5E" />
+  <!-- Calendar frame -->
+  <rect x="13" y="17" width="38" height="34" rx="8" fill="#F8FAF8" />
+  <!-- Calendar top header band -->
+  <path d="M13 25C13 20.5817 16.5817 17 21 17H43C47.4183 17 51 20.5817 51 25V27H13V25Z" fill="#DCECE5" />
+  <!-- Calendar binding rings -->
+  <rect x="22" y="12" width="4.5" height="9" rx="2.25" fill="#F8FAF8" />
+  <rect x="37.5" y="12" width="4.5" height="9" rx="2.25" fill="#F8FAF8" />
+  <!-- Checkmark inside calendar -->
   <path
-    d="M11 18.5L15.8 23.2L25.2 13.5"
-    stroke="#F7F8F6"
-    stroke-width="3"
+    d="M23.5 38.5L29.5 44.2L41.2 32.5"
+    stroke="#2F6F5E"
+    stroke-width="4.2"
     stroke-linecap="round"
     stroke-linejoin="round"
   />
-  <circle cx="25.5" cy="9.5" r="2.2" fill="#CBE0D8" />
+  <!-- Minimalist winter sparkle / snowflake star accent -->
+  <path
+    d="M50 10.5V16.5M47 13.5H53M48 11.5L52 15.5M52 11.5L48 15.5"
+    stroke="#CBE0D8"
+    stroke-width="1.8"
+    stroke-linecap="round"
+  />
 </svg>

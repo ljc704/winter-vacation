@@ -1,6 +1,5 @@
 import * as React from 'react'
 import { CalendarGrid } from '@/components/CalendarGrid'
-import { DailyJournalCard } from '@/components/DailyJournalCard'
 import { DailyPanel } from '@/components/DailyPanel'
 import { Header } from '@/components/Header'
 import { ManageHabitsDialog } from '@/components/ManageHabitsDialog'
@@ -10,6 +9,7 @@ import {
   type ScheduleSettingsPatch,
   type SettingsTab,
 } from '@/components/SettingsDialog'
+import { WinterGoalsCard } from '@/components/WinterGoalsCard'
 import { ToastProvider } from '@/components/ui/toast'
 import { useToast } from '@/components/ui/toast-context'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -18,7 +18,6 @@ import {
   addDays,
   formatShortDate,
   getTodayStr,
-  isDateInRange,
   parseLocalDate,
   shiftMonth,
 } from '@/lib/date'
@@ -26,7 +25,6 @@ import {
   computeVacationOverview,
   createDefaultData,
   createEmptyDayRecord,
-  getDayRecord,
   isRecordEmpty,
   loadData,
   loadSyncConfig,
@@ -37,14 +35,6 @@ import { pullFromGas, pullFromGist, pushToGas, pushToGist } from '@/lib/sync'
 import { createId } from '@/lib/utils'
 import type { Habit, SyncConfig, SyncState, WinterCheckData } from '@/types/wintercheck'
 
-function getInitialSelectedDate(data: WinterCheckData): string {
-  const today = getTodayStr()
-  if (isDateInRange(today, data.settings.startDate, data.settings.endDate)) {
-    return today
-  }
-  return data.settings.startDate
-}
-
 function WinterCheckApp() {
   const { pushToast } = useToast()
   const [data, setData] = React.useState<WinterCheckData>(() => loadData())
@@ -53,9 +43,7 @@ function WinterCheckApp() {
     loadSyncConfig().lastSyncedAt ? 'synced' : 'local',
   )
 
-  const [selectedDate, setSelectedDate] = React.useState<string>(() =>
-    getInitialSelectedDate(data),
-  )
+  const [selectedDate, setSelectedDate] = React.useState<string>(() => getTodayStr())
   const [viewYear, setViewYear] = React.useState(() => parseLocalDate(selectedDate).getFullYear())
   const [viewMonth, setViewMonth] = React.useState(() => parseLocalDate(selectedDate).getMonth())
 
@@ -128,7 +116,6 @@ function WinterCheckApp() {
   }, [data, syncConfig.autoSyncGas, syncConfig.gasUrl])
 
   const overview = React.useMemo(() => computeVacationOverview(data), [data])
-  const selectedRecord = getDayRecord(data, selectedDate)
 
   const selectDate = React.useCallback((dateStr: string) => {
     setSelectedDate(dateStr)
@@ -375,7 +362,7 @@ function WinterCheckApp() {
         ...prev,
         backlogTodos: [...prev.backlogTodos, { id: createId('b'), title, done: false }],
       }))
-      pushToast({ title: `已新增寒假總待辦「${title}」`, tone: 'success' })
+      pushToast({ title: `已新增寒假目標「${title}」`, tone: 'success' })
     },
     [pushToast],
   )
@@ -393,7 +380,7 @@ function WinterCheckApp() {
         ...prev,
         backlogTodos: prev.backlogTodos.map((b) => (b.id === id ? { ...b, title } : b)),
       }))
-      pushToast({ title: '寒假總待辦已更新', tone: 'success' })
+      pushToast({ title: '寒假目標已更新', tone: 'success' })
     },
     [pushToast],
   )
@@ -511,7 +498,7 @@ function WinterCheckApp() {
   const handleImportData = React.useCallback(
     (imported: WinterCheckData) => {
       setData(imported)
-      selectDate(getInitialSelectedDate(imported))
+      selectDate(getTodayStr())
       pushToast({ title: '備份已成功還原', tone: 'success' })
     },
     [pushToast, selectDate],
@@ -520,7 +507,7 @@ function WinterCheckApp() {
   const handleResetData = React.useCallback(() => {
     const fresh = createDefaultData()
     setData(fresh)
-    selectDate(getInitialSelectedDate(fresh))
+    selectDate(getTodayStr())
     pushToast({ title: '已重置為預設資料', tone: 'info' })
   }, [pushToast, selectDate])
 
@@ -550,7 +537,7 @@ function WinterCheckApp() {
     try {
       const remote = await pullFromGas(syncConfig.gasUrl)
       setData(remote)
-      selectDate(getInitialSelectedDate(remote))
+      selectDate(getTodayStr())
       setSyncConfig((prev) => ({
         ...prev,
         lastSyncedAt: new Date().toISOString(),
@@ -599,7 +586,7 @@ function WinterCheckApp() {
     try {
       const remote = await pullFromGist(syncConfig.githubToken, syncConfig.gistId)
       setData(remote)
-      selectDate(getInitialSelectedDate(remote))
+      selectDate(getTodayStr())
       setSyncConfig((prev) => ({
         ...prev,
         lastSyncedAt: new Date().toISOString(),
@@ -639,7 +626,7 @@ function WinterCheckApp() {
       />
 
       <main className="mx-auto w-full max-w-[1400px] flex-1 px-5 py-6 lg:px-8 lg:py-8">
-        {/* Desktop Split View: ~58% Calendar Grid + Daily Journal / ~42% Daily Panel + Backlog To-Do */}
+        {/* Desktop Split View: ~58% Calendar Grid + Winter Goals / ~42% Daily Panel */}
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,58fr)_minmax(0,42fr)]">
           <div className="flex flex-col gap-6">
             <CalendarGrid
@@ -658,12 +645,13 @@ function WinterCheckApp() {
               onJumpToStart={() => selectDate(data.settings.startDate)}
             />
 
-            <DailyJournalCard
-              selectedDate={selectedDate}
-              note={selectedRecord.note ?? ''}
-              noteInputRef={noteInputRef}
-              onChangeNote={handleChangeNote}
-              onOpenRecapJournal={() => openRecap('timeline')}
+            <WinterGoalsCard
+              goals={data.backlogTodos}
+              inputRef={backlogInputRef}
+              onAddGoal={handleAddBacklogTodo}
+              onToggleGoal={handleToggleBacklogTodo}
+              onEditGoal={handleEditBacklogTodo}
+              onDeleteGoal={handleDeleteBacklogTodo}
             />
           </div>
 
@@ -671,7 +659,7 @@ function WinterCheckApp() {
             data={data}
             selectedDate={selectedDate}
             todoInputRef={todoInputRef}
-            backlogInputRef={backlogInputRef}
+            noteInputRef={noteInputRef}
             onShiftDay={handleShiftDay}
             onToggleCustomRestDay={handleToggleCustomRestDay}
             onToggleHabit={handleToggleHabit}
@@ -679,11 +667,9 @@ function WinterCheckApp() {
             onToggleTodo={handleToggleTodo}
             onEditTodo={handleEditTodo}
             onDeleteTodo={handleDeleteTodo}
-            onAddBacklogTodo={handleAddBacklogTodo}
-            onToggleBacklogTodo={handleToggleBacklogTodo}
-            onEditBacklogTodo={handleEditBacklogTodo}
-            onDeleteBacklogTodo={handleDeleteBacklogTodo}
+            onChangeNote={handleChangeNote}
             onOpenHabits={() => setHabitsDialogOpen(true)}
+            onOpenRecapJournal={() => openRecap('timeline')}
           />
         </div>
       </main>
@@ -716,7 +702,7 @@ function WinterCheckApp() {
             <kbd className="rounded border border-border bg-card px-1.5 py-0.5 font-sans text-[10px] font-semibold text-foreground">
               G
             </kbd>
-            寒假總待辦
+            寒假目標
           </span>
           <span className="inline-flex items-center gap-1">
             <kbd className="rounded border border-border bg-card px-1.5 py-0.5 font-sans text-[10px] font-semibold text-foreground">
