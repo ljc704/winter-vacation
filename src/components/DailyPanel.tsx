@@ -20,20 +20,31 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Coffee,
+  Dices,
+  Flag,
   Flame,
   GripVertical,
   Lock,
+  Moon,
   NotebookPen,
   Pencil,
   Plus,
+  RefreshCw,
+  Settings2,
   Sparkles,
+  Sun,
+  Sunrise,
+  Sunset,
   Trash2,
   X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { CustomCheckbox } from '@/components/ui/custom-checkbox'
+import { TimePicker } from '@/components/ui/time-picker'
 import { diffDays, formatZhDate, getTodayStr, getWeekdayZh, isDateInRange } from '@/lib/date'
+import { computeSleepDurationHours } from '@/lib/sleep'
 import {
   computeDayStats,
   computeHabitCumulativeCount,
@@ -41,8 +52,49 @@ import {
   getApplicableHabitsForDay,
   getDayRecord,
 } from '@/lib/storage'
-import type { Habit, WinterCheckData } from '@/types/wintercheck'
+import type { Habit, SleepLog, TodoPeriod, WinterCheckData } from '@/types/wintercheck'
 import { cn } from '@/lib/utils'
+
+const TODO_PERIODS: readonly {
+  id: TodoPeriod
+  label: string
+  shortLabel: string
+  badgeClass: string
+}[] = [
+  {
+    id: 'morning',
+    label: '早上',
+    shortLabel: '早',
+    badgeClass: 'border-amber-border bg-amber-soft text-[#9b6518]',
+  },
+  {
+    id: 'afternoon',
+    label: '下午',
+    shortLabel: '午',
+    badgeClass: 'border-primary-border bg-primary-soft text-primary',
+  },
+  {
+    id: 'evening',
+    label: '晚上',
+    shortLabel: '晚',
+    badgeClass: 'border-[#d6cfe4] bg-[#f3f0f8] text-[#5c4f7a]',
+  },
+  {
+    id: 'anytime',
+    label: '隨時',
+    shortLabel: '隨時',
+    badgeClass: 'border-border bg-muted text-muted-foreground',
+  },
+] as const
+
+const BEDTIME_PRESETS = ['22:30', '23:00', '23:30', '00:00', '00:30', '01:00'] as const
+const WAKETIME_PRESETS = ['07:00', '07:30', '08:00', '08:30', '09:00', '10:00'] as const
+
+function nextTodoPeriod(current: TodoPeriod): TodoPeriod {
+  const order: TodoPeriod[] = ['morning', 'afternoon', 'evening', 'anytime']
+  const idx = order.indexOf(current)
+  return order[(idx + 1) % order.length]
+}
 
 interface DailyPanelProps {
   data: WinterCheckData
@@ -54,10 +106,16 @@ interface DailyPanelProps {
   onToggleHabit: (habitId: string) => void
   onBlockedCheckIn: (reason: 'future' | 'past') => void
   onReorderHabits: (activeId: string, overId: string) => void
-  onAddTodo: (title: string) => void
+  onAddTodo: (title: string, period: TodoPeriod) => void
   onToggleTodo: (todoId: string) => void
   onEditTodo: (todoId: string, title: string) => void
+  onChangeTodoPeriod: (todoId: string, period: TodoPeriod) => void
   onDeleteTodo: (todoId: string) => void
+  onDrawLuckyTask: () => void
+  onToggleDrawnTaskDone: () => void
+  onAddDrawnTaskToTodos: () => void
+  onOpenLuckyPool: () => void
+  onUpdateSleep: (sleep: SleepLog) => void
   onChangeNote: (note: string) => void
   onOpenHabits: () => void
   onOpenRecapJournal: () => void
@@ -218,12 +276,19 @@ export const DailyPanel: React.FC<DailyPanelProps> = ({
   onAddTodo,
   onToggleTodo,
   onEditTodo,
+  onChangeTodoPeriod,
   onDeleteTodo,
+  onDrawLuckyTask,
+  onToggleDrawnTaskDone,
+  onAddDrawnTaskToTodos,
+  onOpenLuckyPool,
+  onUpdateSleep,
   onChangeNote,
   onOpenHabits,
   onOpenRecapJournal,
 }) => {
   const [todoInput, setTodoInput] = React.useState('')
+  const [todoPeriod, setTodoPeriod] = React.useState<TodoPeriod>('morning')
   const [editingTodoId, setEditingTodoId] = React.useState<string | null>(null)
   const [editingTodoTitle, setEditingTodoTitle] = React.useState('')
 
@@ -253,12 +318,19 @@ export const DailyPanel: React.FC<DailyPanelProps> = ({
     [data, selectedDate],
   )
   const stats = React.useMemo(() => computeDayStats(data, selectedDate), [data, selectedDate])
+  const dayCountdownEvents = React.useMemo(
+    () => data.countdownEvents.filter((ev) => ev.date === selectedDate),
+    [data.countdownEvents, selectedDate],
+  )
 
   const inVacation = isDateInRange(selectedDate, startDate, endDate)
   const vacationDayNum = inVacation ? diffDays(startDate, selectedDate) + 1 : null
   const isCustomRest = data.settings.customRestDays.includes(selectedDate)
   const isFixedRest = stats.isRestDay && stats.restReason !== 'custom'
   const noteValue = record.dailyNote ?? ''
+  const sleep = record.sleep ?? { sleepTime: '', wakeTime: '' }
+  const sleepDuration = computeSleepDurationHours(record.sleep)
+  const drawnTask = record.drawnTask
 
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event
@@ -270,7 +342,7 @@ export const DailyPanel: React.FC<DailyPanelProps> = ({
   const handleSubmitTodo = () => {
     const trimmed = todoInput.trim()
     if (!trimmed) return
-    onAddTodo(trimmed)
+    onAddTodo(trimmed, todoPeriod)
     setTodoInput('')
   }
 
@@ -317,6 +389,22 @@ export const DailyPanel: React.FC<DailyPanelProps> = ({
                   春節 · {stats.lunarLabel ?? '連假'}
                 </span>
               )}
+              {dayCountdownEvents.map((ev) => (
+                <span
+                  key={ev.id}
+                  className={cn(
+                    'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold',
+                    ev.color === 'rose'
+                      ? 'border-[#efd6ce] bg-[#fdf4f1] text-[#a84433]'
+                      : ev.color === 'amber'
+                        ? 'border-amber-border bg-amber-soft text-[#9b6518]'
+                        : 'border-primary-border bg-primary-soft text-primary',
+                  )}
+                >
+                  <Flag className="h-3 w-3" />
+                  {ev.title}
+                </span>
+              ))}
               {isHabitLocked && (
                 <span
                   id="date-lock-badge"
@@ -517,16 +605,49 @@ export const DailyPanel: React.FC<DailyPanelProps> = ({
         )}
       </div>
 
-      {/* Middle: Date-bound Daily To-Do */}
-      <div className="space-y-2.5 border-t border-border pt-5">
+      {/* Middle: 3-Period Date-bound Daily To-Do (#10) */}
+      <div className="space-y-3 border-t border-border pt-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <h3 className="text-sm font-bold text-foreground">當日單次待辦</h3>
+            <h3 className="text-sm font-bold text-foreground">當日待辦 · 早午晚安排</h3>
             <span className="tabular-nums rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
               {stats.completedTodosCount} / {stats.totalTodosCount}
             </span>
           </div>
           <span className="text-[11px] text-muted-foreground">綁定當日 · 不會順延</span>
+        </div>
+
+        {/* Period Selector Pills */}
+        <div className="grid grid-cols-4 gap-1 rounded-xl bg-muted p-1">
+          {TODO_PERIODS.map((p) => {
+            const active = todoPeriod === p.id
+            const Icon =
+              p.id === 'morning'
+                ? Sun
+                : p.id === 'afternoon'
+                  ? Sunset
+                  : p.id === 'evening'
+                    ? Moon
+                    : Clock
+            return (
+              <button
+                key={p.id}
+                id={`todo-period-${p.id}`}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setTodoPeriod(p.id)}
+                className={cn(
+                  'inline-flex h-7 items-center justify-center gap-1 rounded-lg text-xs font-semibold transition-[color,background-color] duration-150',
+                  active
+                    ? 'bg-card text-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                <Icon className="h-3 w-3 text-primary" />
+                {p.label}
+              </button>
+            )
+          })}
         </div>
 
         <div className="flex items-center gap-2">
@@ -565,115 +686,307 @@ export const DailyPanel: React.FC<DailyPanelProps> = ({
         {record.todos.length === 0 ? (
           <div className="rounded-xl border border-dashed border-border bg-muted/25 px-4 py-3.5 text-center">
             <p className="text-xs font-medium text-muted-foreground">
-              這一天還沒有綁定日期的單次待辦
+              選好早／午／晚時段，快速排定今天的大方向
             </p>
           </div>
         ) : (
-          <div className="flex flex-col gap-1.5">
-            {record.todos.map((todo) => {
-              const isEditing = editingTodoId === todo.id
-              return (
-                <div
-                  key={todo.id}
-                  data-todo-id={todo.id}
-                  className={cn(
-                    'group flex items-center gap-3 rounded-xl border px-3.5 py-2.5 transition-[background-color,border-color] duration-150',
-                    todo.done
-                      ? 'border-primary-border/80 bg-primary-soft/55'
-                      : 'border-border bg-card hover:border-primary/40',
-                  )}
-                >
-                  <CustomCheckbox
-                    id={`todo-check-${todo.id}`}
-                    checked={todo.done}
-                    ariaLabel={`待辦：${todo.title}`}
-                    onCheckedChange={() => onToggleTodo(todo.id)}
-                    size="md"
-                  />
+          <div className="flex flex-col gap-3">
+            {TODO_PERIODS.map((group) => {
+              const items = record.todos.filter((t) => (t.period ?? 'anytime') === group.id)
+              if (items.length === 0) return null
+              const GroupIcon =
+                group.id === 'morning'
+                  ? Sun
+                  : group.id === 'afternoon'
+                    ? Sunset
+                    : group.id === 'evening'
+                      ? Moon
+                      : Clock
 
-                  {isEditing ? (
-                    <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                      <input
-                        type="text"
-                        value={editingTodoTitle}
-                        autoFocus
-                        onChange={(e) => setEditingTodoTitle(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                            e.preventDefault()
-                            commitTodoEdit()
-                          } else if (e.key === 'Escape') {
-                            setEditingTodoId(null)
-                            setEditingTodoTitle('')
-                          }
-                        }}
-                        className="h-8 min-w-0 flex-1 rounded-lg border border-primary bg-card px-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring/25"
-                      />
-                      <button
-                        type="button"
-                        aria-label="儲存待辦"
-                        onClick={commitTodoEdit}
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-primary-soft text-primary hover:opacity-85"
-                      >
-                        <Check className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="取消編輯"
-                        onClick={() => {
-                          setEditingTodoId(null)
-                          setEditingTodoTitle('')
-                        }}
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      <span
-                        onClick={() => onToggleTodo(todo.id)}
-                        onDoubleClick={() => {
-                          setEditingTodoId(todo.id)
-                          setEditingTodoTitle(todo.title)
-                        }}
-                        className={cn(
-                          'min-w-0 flex-1 cursor-pointer truncate text-sm transition-colors',
-                          todo.done
-                            ? 'text-primary line-through decoration-primary/45'
-                            : 'text-foreground',
-                        )}
-                      >
-                        {todo.title}
-                      </span>
-                      <div className="flex shrink-0 items-center gap-0.5 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
-                        <button
-                          type="button"
-                          aria-label={`編輯待辦：${todo.title}`}
-                          onClick={() => {
-                            setEditingTodoId(todo.id)
-                            setEditingTodoTitle(todo.title)
-                          }}
-                          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              return (
+                <div key={group.id} data-todo-group={group.id} className="space-y-1.5">
+                  <div className="flex items-center gap-1.5 px-0.5 text-[11px] font-semibold text-muted-foreground">
+                    <GroupIcon className="h-3 w-3 text-primary" />
+                    <span>{group.label}</span>
+                    <span className="tabular-nums text-muted-foreground/75">({items.length})</span>
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    {items.map((todo) => {
+                      const isEditing = editingTodoId === todo.id
+                      const currentPeriod = todo.period ?? 'anytime'
+                      return (
+                        <div
+                          key={todo.id}
+                          data-todo-id={todo.id}
+                          data-todo-period={currentPeriod}
+                          className={cn(
+                            'group flex items-center gap-2.5 rounded-xl border px-3 py-2.5 transition-[background-color,border-color] duration-150',
+                            todo.done
+                              ? 'border-primary-border/80 bg-primary-soft/55'
+                              : 'border-border bg-card hover:border-primary/40',
+                          )}
                         >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`刪除待辦：${todo.title}`}
-                          onClick={() => onDeleteTodo(todo.id)}
-                          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-danger-soft hover:text-danger"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </>
-                  )}
+                          <CustomCheckbox
+                            id={`todo-check-${todo.id}`}
+                            checked={todo.done}
+                            ariaLabel={`待辦：${todo.title}`}
+                            onCheckedChange={() => onToggleTodo(todo.id)}
+                            size="md"
+                          />
+
+                          {isEditing ? (
+                            <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                              <input
+                                type="text"
+                                value={editingTodoTitle}
+                                autoFocus
+                                onChange={(e) => setEditingTodoTitle(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                                    e.preventDefault()
+                                    commitTodoEdit()
+                                  } else if (e.key === 'Escape') {
+                                    setEditingTodoId(null)
+                                    setEditingTodoTitle('')
+                                  }
+                                }}
+                                className="h-8 min-w-0 flex-1 rounded-lg border border-primary bg-card px-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring/25"
+                              />
+                              <button
+                                type="button"
+                                aria-label="儲存待辦"
+                                onClick={commitTodoEdit}
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-primary-soft text-primary hover:opacity-85"
+                              >
+                                <Check className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label="取消編輯"
+                                onClick={() => {
+                                  setEditingTodoId(null)
+                                  setEditingTodoTitle('')
+                                }}
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <>
+                              <span
+                                onClick={() => onToggleTodo(todo.id)}
+                                onDoubleClick={() => {
+                                  setEditingTodoId(todo.id)
+                                  setEditingTodoTitle(todo.title)
+                                }}
+                                className={cn(
+                                  'min-w-0 flex-1 cursor-pointer truncate text-sm transition-colors',
+                                  todo.done
+                                    ? 'text-primary line-through decoration-primary/45'
+                                    : 'text-foreground',
+                                )}
+                              >
+                                {todo.title}
+                              </span>
+                              <button
+                                type="button"
+                                aria-label={`切換時段：${todo.title}`}
+                                title="點擊切換 早／午／晚／隨時"
+                                onClick={() =>
+                                  onChangeTodoPeriod(todo.id, nextTodoPeriod(currentPeriod))
+                                }
+                                className={cn(
+                                  'shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold transition-opacity hover:opacity-80',
+                                  group.badgeClass,
+                                )}
+                              >
+                                {group.shortLabel}
+                              </button>
+                              <div className="flex shrink-0 items-center gap-0.5 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+                                <button
+                                  type="button"
+                                  aria-label={`編輯待辦：${todo.title}`}
+                                  onClick={() => {
+                                    setEditingTodoId(todo.id)
+                                    setEditingTodoTitle(todo.title)
+                                  }}
+                                  className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label={`刪除待辦：${todo.title}`}
+                                  onClick={() => onDeleteTodo(todo.id)}
+                                  className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-danger-soft hover:text-danger"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
                 </div>
               )
             })}
           </div>
         )}
+      </div>
+
+      {/* Random Daily Mini-Task Draw (#3) */}
+      <div className="space-y-2.5 border-t border-border pt-5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <Dices className="h-4 w-4 text-primary" />
+            <h3 className="text-sm font-bold text-foreground">今日隨機小任務</h3>
+            <span className="tabular-nums text-[11px] text-muted-foreground">
+              · {data.luckyPool.length} 支籤
+            </span>
+          </div>
+          <button
+            type="button"
+            id="btn-manage-lucky-pool"
+            onClick={onOpenLuckyPool}
+            className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+          >
+            <Settings2 className="h-3.5 w-3.5" />
+            編輯籤筒
+          </button>
+        </div>
+
+        {!drawnTask ? (
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-primary-border bg-primary-soft/45 px-3.5 py-3">
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              耍廢不知道幹嘛？抽一張輕鬆小任務替今天加點驚喜
+            </p>
+            <Button
+              id="btn-draw-lucky"
+              variant="soft"
+              size="sm"
+              disabled={data.luckyPool.length === 0}
+              onClick={onDrawLuckyTask}
+              className="shrink-0"
+            >
+              <Dices className="h-3.5 w-3.5" />
+              抽一籤
+            </Button>
+          </div>
+        ) : (
+          <div
+            id="drawn-task-card"
+            className={cn(
+              'space-y-2.5 rounded-xl border px-3.5 py-3 transition-colors',
+              drawnTask.done
+                ? 'border-primary-border bg-primary-soft/75'
+                : 'border-primary-border/80 bg-primary-soft/40',
+            )}
+          >
+            <div className="flex items-start gap-2.5">
+              <CustomCheckbox
+                id="drawn-task-check"
+                checked={Boolean(drawnTask.done)}
+                ariaLabel={`完成今日隨機小任務：${drawnTask.title}`}
+                onCheckedChange={onToggleDrawnTaskDone}
+                size="md"
+                className="mt-0.5"
+              />
+              <span
+                onClick={onToggleDrawnTaskDone}
+                className={cn(
+                  'min-w-0 flex-1 cursor-pointer text-sm font-medium leading-snug',
+                  drawnTask.done
+                    ? 'text-primary line-through decoration-primary/45'
+                    : 'text-foreground',
+                )}
+              >
+                {drawnTask.title}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
+              <Button
+                id="btn-redraw-lucky"
+                variant="ghost"
+                size="sm"
+                onClick={onDrawLuckyTask}
+                disabled={data.luckyPool.length <= 1}
+                className="h-7 px-2 text-xs"
+              >
+                <RefreshCw className="h-3 w-3" />
+                換一籤
+              </Button>
+              <Button
+                id="btn-drawn-to-todo"
+                variant="outline"
+                size="sm"
+                disabled={Boolean(drawnTask.addedToTodo)}
+                onClick={onAddDrawnTaskToTodos}
+                className="h-7 px-2.5 text-xs"
+              >
+                <Plus className="h-3 w-3" />
+                {drawnTask.addedToTodo ? '已加入待辦' : '加入今日待辦'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Daily Sleep & Wake Log (#4) */}
+      <div className="space-y-2.5 border-t border-border pt-5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <Moon className="h-4 w-4 text-primary" />
+            <h3 className="text-sm font-bold text-foreground">當日作息紀錄</h3>
+          </div>
+          {sleepDuration !== null ? (
+            <span
+              id="sleep-duration-badge"
+              className="tabular-nums rounded-full bg-primary-soft px-2.5 py-0.5 text-[11px] font-semibold text-primary ring-1 ring-primary-border"
+            >
+              睡眠 {sleepDuration} 小時
+            </span>
+          ) : (
+            <span className="text-[11px] text-muted-foreground">同步更新左側作息曲線</span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <div className="flex flex-col gap-1 rounded-xl border border-border bg-muted/20 px-3 py-2">
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+              <Moon className="h-3 w-3 text-primary" />
+              昨晚就寢
+            </span>
+            <TimePicker
+              id="sleep-time-picker"
+              label="昨晚就寢時間"
+              value={sleep.sleepTime}
+              placeholder="選擇時間"
+              presets={BEDTIME_PRESETS}
+              defaultStart="23:30"
+              onChange={(next) => onUpdateSleep({ ...sleep, sleepTime: next })}
+              className="w-full"
+            />
+          </div>
+          <div className="flex flex-col gap-1 rounded-xl border border-border bg-muted/20 px-3 py-2">
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+              <Sunrise className="h-3 w-3 text-amber" />
+              今早起床
+            </span>
+            <TimePicker
+              id="wake-time-picker"
+              label="今早起床時間"
+              value={sleep.wakeTime}
+              placeholder="選擇時間"
+              presets={WAKETIME_PRESETS}
+              defaultStart="08:00"
+              onChange={(next) => onUpdateSleep({ ...sleep, wakeTime: next })}
+              className="w-full"
+            />
+          </div>
+        </div>
       </div>
 
       {/* Lower: Daily One-Line / Quick Note (#7) */}

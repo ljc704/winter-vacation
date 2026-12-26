@@ -64,10 +64,33 @@ export interface Habit {
   active: boolean
 }
 
+export type TodoPeriod = 'morning' | 'afternoon' | 'evening' | 'anytime'
+
 export interface TodoItem {
   id: string
   title: string
   done: boolean
+  period?: TodoPeriod
+}
+
+export interface SleepLog {
+  sleepTime: string
+  wakeTime: string
+}
+
+export interface DrawnTask {
+  title: string
+  addedToTodo?: boolean
+  done?: boolean
+}
+
+export type CountdownColor = 'primary' | 'amber' | 'rose'
+
+export interface CountdownEvent {
+  id: string
+  title: string
+  date: string
+  color: CountdownColor
 }
 
 export interface BacklogTodo {
@@ -82,12 +105,16 @@ export interface DayRecord {
   completedHabits: string[]
   todos: TodoItem[]
   dailyNote?: string
+  sleep?: SleepLog
+  drawnTask?: DrawnTask
 }
 
 export interface WinterCheckData {
   settings: WinterCheckSettings
   habits: Habit[]
   backlogTodos: BacklogTodo[]
+  luckyPool: string[]
+  countdownEvents: CountdownEvent[]
   records: Record<string, DayRecord>
 }
 

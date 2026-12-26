@@ -1,8 +1,10 @@
 import * as React from 'react'
 import { arrayMove } from '@dnd-kit/sortable'
 import { CalendarGrid } from '@/components/CalendarGrid'
+import { CountdownEventsCard } from '@/components/CountdownEventsCard'
 import { DailyPanel } from '@/components/DailyPanel'
 import { Header } from '@/components/Header'
+import { LuckyDrawDialog } from '@/components/LuckyDrawDialog'
 import { ManageHabitsDialog } from '@/components/ManageHabitsDialog'
 import { RecapDialog, type RecapTab } from '@/components/RecapDialog'
 import {
@@ -10,6 +12,8 @@ import {
   type ScheduleSettingsPatch,
   type SettingsTab,
 } from '@/components/SettingsDialog'
+import { SleepTrendCard } from '@/components/SleepTrendCard'
+import { WinterCompanionCard } from '@/components/WinterCompanionCard'
 import { WinterGoalsCard } from '@/components/WinterGoalsCard'
 import { ToastProvider } from '@/components/ui/toast'
 import { useToast } from '@/components/ui/toast-context'
@@ -40,10 +44,13 @@ import { pullFromGist, pushToGist } from '@/lib/sync'
 import { createId } from '@/lib/utils'
 import {
   THEME_OPTIONS,
+  type CountdownEvent,
   type Habit,
+  type SleepLog,
   type SyncConfig,
   type SyncState,
   type ThemeId,
+  type TodoPeriod,
   type WinterCheckData,
 } from '@/types/wintercheck'
 
@@ -67,6 +74,7 @@ function WinterCheckApp() {
   const [settingsTab, setSettingsTab] = React.useState<SettingsTab>('range')
   const [recapDialogOpen, setRecapDialogOpen] = React.useState(false)
   const [recapTab, setRecapTab] = React.useState<RecapTab>('stats')
+  const [luckyDialogOpen, setLuckyDialogOpen] = React.useState(false)
 
   const todoInputRef = React.useRef<HTMLInputElement>(null)
   const backlogInputRef = React.useRef<HTMLInputElement>(null)
@@ -169,7 +177,7 @@ function WinterCheckApp() {
   React.useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return
-      if (habitsDialogOpen || settingsDialogOpen || recapDialogOpen) return
+      if (habitsDialogOpen || settingsDialogOpen || recapDialogOpen || luckyDialogOpen) return
 
       const target = e.target as HTMLElement | null
       if (
@@ -208,7 +216,15 @@ function WinterCheckApp() {
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [habitsDialogOpen, handleShiftDay, openRecap, recapDialogOpen, selectDate, settingsDialogOpen])
+  }, [
+    habitsDialogOpen,
+    handleShiftDay,
+    luckyDialogOpen,
+    openRecap,
+    recapDialogOpen,
+    selectDate,
+    settingsDialogOpen,
+  ])
 
   const handleSelectTheme = React.useCallback(
     (theme: ThemeId) => {
@@ -312,10 +328,15 @@ function WinterCheckApp() {
   )
 
   const handleAddTodo = React.useCallback(
-    (title: string) => {
+    (title: string, period: TodoPeriod = 'anytime') => {
       mutateData((prev) => {
         const current = prev.records[selectedDate] ?? createEmptyDayRecord()
-        const nextTodo = { id: createId('t'), title, done: false }
+        const nextTodo = {
+          id: createId('t'),
+          title,
+          done: false,
+          ...(period !== 'anytime' ? { period } : {}),
+        }
         return {
           ...prev,
           records: {
@@ -370,6 +391,34 @@ function WinterCheckApp() {
       pushToast({ title: '當日待辦已更新', tone: 'success' })
     },
     [mutateData, pushToast, selectedDate],
+  )
+
+  const handleChangeTodoPeriod = React.useCallback(
+    (todoId: string, period: TodoPeriod) => {
+      mutateData((prev) => {
+        const current = prev.records[selectedDate]
+        if (!current) return prev
+        return {
+          ...prev,
+          records: {
+            ...prev.records,
+            [selectedDate]: {
+              ...current,
+              todos: current.todos.map((t) => {
+                if (t.id !== todoId) return t
+                if (period === 'anytime') {
+                  const { period: _removed, ...rest } = t
+                  void _removed
+                  return rest
+                }
+                return { ...t, period }
+              }),
+            },
+          },
+        }
+      })
+    },
+    [mutateData, selectedDate],
   )
 
   const handleDeleteTodo = React.useCallback(
@@ -500,9 +549,10 @@ function WinterCheckApp() {
     (dailyNote: string) => {
       mutateData((prev) => {
         const current = prev.records[selectedDate] ?? createEmptyDayRecord()
+        const { dailyNote: _oldNote, ...rest } = current
+        void _oldNote
         const nextRec = {
-          completedHabits: current.completedHabits,
-          todos: current.todos,
+          ...rest,
           ...(dailyNote.length > 0 ? { dailyNote } : {}),
         }
         const nextRecords = { ...prev.records }
@@ -515,6 +565,140 @@ function WinterCheckApp() {
       })
     },
     [mutateData, selectedDate],
+  )
+
+  const handleDrawLuckyTask = React.useCallback(() => {
+    const pool = data.luckyPool
+    if (pool.length === 0) return
+    const currentTitle = data.records[selectedDate]?.drawnTask?.title
+    const candidates =
+      pool.length > 1 && currentTitle ? pool.filter((item) => item !== currentTitle) : pool
+    const picked = candidates[Math.floor(Math.random() * candidates.length)]
+    if (!picked) return
+
+    mutateData((prev) => {
+      const current = prev.records[selectedDate] ?? createEmptyDayRecord()
+      return {
+        ...prev,
+        records: {
+          ...prev.records,
+          [selectedDate]: {
+            ...current,
+            drawnTask: { title: picked, addedToTodo: false, done: false },
+          },
+        },
+      }
+    })
+    pushToast({ title: '抽到今日小任務！', description: picked, tone: 'success' })
+  }, [data.luckyPool, data.records, mutateData, pushToast, selectedDate])
+
+  const handleToggleDrawnTaskDone = React.useCallback(() => {
+    mutateData((prev) => {
+      const current = prev.records[selectedDate]
+      if (!current?.drawnTask) return prev
+      return {
+        ...prev,
+        records: {
+          ...prev.records,
+          [selectedDate]: {
+            ...current,
+            drawnTask: { ...current.drawnTask, done: !current.drawnTask.done },
+          },
+        },
+      }
+    })
+  }, [mutateData, selectedDate])
+
+  const handleAddDrawnTaskToTodos = React.useCallback(() => {
+    const drawn = data.records[selectedDate]?.drawnTask
+    if (!drawn || drawn.addedToTodo) return
+    mutateData((prev) => {
+      const current = prev.records[selectedDate] ?? createEmptyDayRecord()
+      if (!current.drawnTask || current.drawnTask.addedToTodo) return prev
+      return {
+        ...prev,
+        records: {
+          ...prev.records,
+          [selectedDate]: {
+            ...current,
+            todos: [...current.todos, { id: createId('t'), title: current.drawnTask.title, done: false }],
+            drawnTask: { ...current.drawnTask, addedToTodo: true },
+          },
+        },
+      }
+    })
+    pushToast({ title: '已將隨機小任務加入今日待辦', tone: 'success' })
+  }, [data.records, mutateData, pushToast, selectedDate])
+
+  const handleUpdateLuckyPool = React.useCallback(
+    (nextPool: string[]) => {
+      mutateData((prev) => ({
+        ...prev,
+        luckyPool: nextPool,
+      }))
+    },
+    [mutateData],
+  )
+
+  const handleUpdateSleep = React.useCallback(
+    (sleep: SleepLog) => {
+      mutateData((prev) => {
+        const current = prev.records[selectedDate] ?? createEmptyDayRecord()
+        const { sleep: _oldSleep, ...rest } = current
+        void _oldSleep
+        const hasValues = Boolean(sleep.sleepTime || sleep.wakeTime)
+        const nextRec = {
+          ...rest,
+          ...(hasValues ? { sleep } : {}),
+        }
+        const nextRecords = { ...prev.records }
+        if (isRecordEmpty(nextRec)) {
+          delete nextRecords[selectedDate]
+        } else {
+          nextRecords[selectedDate] = nextRec
+        }
+        return { ...prev, records: nextRecords }
+      })
+    },
+    [mutateData, selectedDate],
+  )
+
+  const handleAddCountdownEvent = React.useCallback(
+    (event: Omit<CountdownEvent, 'id'>) => {
+      mutateData((prev) => ({
+        ...prev,
+        countdownEvents: [...prev.countdownEvents, { id: createId('ev'), ...event }],
+      }))
+      pushToast({
+        title: `已新增倒數「${event.title}」`,
+        description: `目標日期：${formatShortDate(event.date)}`,
+        tone: 'success',
+      })
+    },
+    [mutateData, pushToast],
+  )
+
+  const handleDeleteCountdownEvent = React.useCallback(
+    (id: string) => {
+      const removed = data.countdownEvents.find((e) => e.id === id)
+      if (!removed) return
+      mutateData((prev) => ({
+        ...prev,
+        countdownEvents: prev.countdownEvents.filter((e) => e.id !== id),
+      }))
+      pushToast({
+        title: `已刪除倒數「${removed.title}」`,
+        tone: 'info',
+        actionLabel: '復原',
+        onAction: () => {
+          mutateData((prev) => {
+            if (prev.countdownEvents.some((e) => e.id === removed.id)) return prev
+            return { ...prev, countdownEvents: [...prev.countdownEvents, removed] }
+          })
+        },
+      })
+    },
+    [data.countdownEvents, mutateData, pushToast],
   )
 
   const handleAddHabit = React.useCallback(
@@ -736,6 +920,17 @@ function WinterCheckApp() {
               onJumpToStart={() => selectDate(data.settings.startDate)}
             />
 
+            <div className="grid gap-6 md:grid-cols-2">
+              <WinterCompanionCard data={data} />
+              <CountdownEventsCard
+                events={data.countdownEvents}
+                defaultDate={selectedDate}
+                onAddEvent={handleAddCountdownEvent}
+                onDeleteEvent={handleDeleteCountdownEvent}
+                onJumpToDate={selectDate}
+              />
+            </div>
+
             <WinterGoalsCard
               goals={data.backlogTodos}
               inputRef={backlogInputRef}
@@ -744,6 +939,12 @@ function WinterCheckApp() {
               onUpdateGoal={handleUpdateBacklogDetails}
               onReorderGoals={handleReorderBacklog}
               onDeleteGoal={handleDeleteBacklogTodo}
+            />
+
+            <SleepTrendCard
+              data={data}
+              selectedDate={selectedDate}
+              onSelectDate={selectDate}
             />
           </div>
 
@@ -760,7 +961,13 @@ function WinterCheckApp() {
             onAddTodo={handleAddTodo}
             onToggleTodo={handleToggleTodo}
             onEditTodo={handleEditTodo}
+            onChangeTodoPeriod={handleChangeTodoPeriod}
             onDeleteTodo={handleDeleteTodo}
+            onDrawLuckyTask={handleDrawLuckyTask}
+            onToggleDrawnTaskDone={handleToggleDrawnTaskDone}
+            onAddDrawnTaskToTodos={handleAddDrawnTaskToTodos}
+            onOpenLuckyPool={() => setLuckyDialogOpen(true)}
+            onUpdateSleep={handleUpdateSleep}
             onChangeNote={handleChangeNote}
             onOpenHabits={() => setHabitsDialogOpen(true)}
             onOpenRecapJournal={() => openRecap('timeline')}
@@ -829,6 +1036,13 @@ function WinterCheckApp() {
         onAddHabit={handleAddHabit}
         onUpdateHabit={handleUpdateHabit}
         onDeleteHabit={handleDeleteHabit}
+      />
+
+      <LuckyDrawDialog
+        open={luckyDialogOpen}
+        onOpenChange={setLuckyDialogOpen}
+        pool={data.luckyPool}
+        onUpdatePool={handleUpdateLuckyPool}
       />
 
       <SettingsDialog

@@ -53,6 +53,15 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
     [startDate, endDate],
   )
   const today = getTodayStr()
+  const eventsByDate = React.useMemo(() => {
+    const map = new Map<string, typeof data.countdownEvents>()
+    for (const ev of data.countdownEvents) {
+      const existing = map.get(ev.date)
+      if (existing) existing.push(ev)
+      else map.set(ev.date, [ev])
+    }
+    return map
+  }, [data.countdownEvents])
 
   return (
     <section
@@ -155,6 +164,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
       >
         {cells.map((cell) => {
           const stats = computeDayStats(data, cell.dateStr)
+          const dayEvents = eventsByDate.get(cell.dateStr) ?? []
           const inVacation = isDateInRange(cell.dateStr, startDate, endDate)
           const isStart = cell.dateStr === startDate
           const isEnd = cell.dateStr === endDate
@@ -207,6 +217,13 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
               ? `，完成 ${stats.completed}/${stats.total}`
               : ''
 
+          const eventColorClass =
+            dayEvents[0]?.color === 'rose'
+              ? 'text-[#b85a4a]'
+              : dayEvents[0]?.color === 'amber'
+                ? 'text-amber'
+                : 'text-primary'
+
           return (
             <button
               key={cell.dateStr}
@@ -214,9 +231,12 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
               data-date={cell.dateStr}
               data-rest={stats.isRestDay ? (stats.restReason ?? 'rest') : 'false'}
               data-heat={stats.isRestDay ? 'rest' : String(stats.heatmapLevel)}
+              data-has-event={dayEvents.length > 0 ? 'true' : 'false'}
               aria-label={`${formatZhFullDate(cell.dateStr)}${inVacation ? '（寒假期間）' : ''}${ariaStatus}${
                 stats.totalTodosCount > 0 ? `，有 ${stats.totalTodosCount} 項待辦` : ''
-              }${stats.hasNote ? '，有記事' : ''}`}
+              }${stats.hasNote ? '，有記事' : ''}${
+                dayEvents.length > 0 ? `，重要事件：${dayEvents.map((e) => e.title).join('、')}` : ''
+              }`}
               aria-pressed={isSelected}
               onClick={() => onSelectDate(cell.dateStr)}
               className={cn(
@@ -284,10 +304,18 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
                 </div>
               </div>
 
-              {/* Bottom row: note/todo indicators + fraction + mini progress bar */}
+              {/* Bottom row: note/todo/event indicators + fraction + mini progress bar */}
               <div className="mt-2 flex w-full flex-col gap-1.5">
                 <div className="flex items-center justify-between gap-1">
                   <div className="flex items-center gap-1">
+                    {dayEvents.length > 0 && (
+                      <span
+                        title={dayEvents.map((e) => e.title).join(' · ')}
+                        className={cn('inline-flex items-center', eventColorClass)}
+                      >
+                        <Flag className="h-3 w-3" aria-hidden="true" />
+                      </span>
+                    )}
                     {stats.totalTodosCount > 0 && (
                       <span
                         title={`當日有 ${stats.totalTodosCount} 項單次待辦`}
@@ -360,6 +388,10 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2.5 w-3.5 rounded-sm border border-[#efd6ce] bg-[#fdf4f1]" />
             春節
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <Flag className="h-3 w-3 text-[#b85a4a]" />
+            倒數日
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="h-2 w-2 rounded-full bg-amber" />

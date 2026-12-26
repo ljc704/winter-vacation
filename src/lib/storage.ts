@@ -8,16 +8,22 @@ import {
   isValidDateStr,
   isWeekendDate,
 } from '@/lib/date'
+import { isValidTimeStr } from '@/lib/sleep'
 import {
   THEME_OPTIONS,
   type BacklogTodo,
+  type CountdownColor,
+  type CountdownEvent,
   type DayRecord,
   type DayStats,
+  type DrawnTask,
   type Habit,
   type RestDayInfo,
+  type SleepLog,
   type SyncConfig,
   type ThemeId,
   type TodoItem,
+  type TodoPeriod,
   type WinterCheckData,
   type WinterCheckSettings,
 } from '@/types/wintercheck'
@@ -25,10 +31,12 @@ import {
 export const DATA_STORAGE_KEY = 'wintercheck_data_v1'
 export const SYNC_STORAGE_KEY = 'wintercheck_sync_v1'
 export const DIRTY_STORAGE_KEY = 'wintercheck_unsynced_v1'
-export const CURRENT_SCHEMA_VERSION = 5
+export const CURRENT_SCHEMA_VERSION = 6
 
 const LEGACY_DEFAULT_HABIT_TITLES = ['讀英文', '讀多益', '背單字', '運動 30 分鐘']
 const VALID_THEME_IDS = new Set<string>(THEME_OPTIONS.map((t) => t.id))
+const VALID_TODO_PERIODS = new Set<string>(['morning', 'afternoon', 'evening', 'anytime'])
+const VALID_COUNTDOWN_COLORS = new Set<string>(['primary', 'amber', 'rose'])
 
 export function normalizeTheme(value: unknown): ThemeId {
   if (typeof value === 'string' && VALID_THEME_IDS.has(value)) {
@@ -37,15 +45,26 @@ export function normalizeTheme(value: unknown): ThemeId {
   return 'oatmeal'
 }
 
+export function normalizeTodoPeriod(value: unknown): TodoPeriod {
+  if (typeof value === 'string' && VALID_TODO_PERIODS.has(value)) {
+    return value as TodoPeriod
+  }
+  return 'anytime'
+}
+
 export function createEmptyDayRecord(): DayRecord {
   return { completedHabits: [], todos: [], dailyNote: '' }
 }
 
 export function isRecordEmpty(record: DayRecord): boolean {
+  const hasSleep = Boolean(record.sleep && (record.sleep.sleepTime || record.sleep.wakeTime))
+  const hasDrawn = Boolean(record.drawnTask && record.drawnTask.title.trim().length > 0)
   return (
     record.completedHabits.length === 0 &&
     record.todos.length === 0 &&
-    !(record.dailyNote && record.dailyNote.trim().length > 0)
+    !(record.dailyNote && record.dailyNote.trim().length > 0) &&
+    !hasSleep &&
+    !hasDrawn
   )
 }
 
@@ -73,6 +92,31 @@ export function createDefaultBacklogTodos(): BacklogTodo[] {
   ]
 }
 
+export function createDefaultLuckyPool(): string[] {
+  return [
+    '出門散步 15 分鐘，不滑手機看天空',
+    '整理書桌並清出 3 樣用不到的東西',
+    '泡一杯熱飲，放空休息 10 分鐘',
+    '隨手拍一張今天最喜歡的光影或街景',
+    '伸展肩頸與背部 10 分鐘',
+    '傳訊息關心一位久未聯絡的朋友',
+    '完整聽完一張平常沒聽過的音樂專輯',
+    '找一篇有趣的設計或技術文章並記下 1 個重點',
+  ]
+}
+
+export function createDefaultCountdownEvents(
+  endDate: string,
+  cnyStartDate: string,
+): CountdownEvent[] {
+  // Default 2027 Chinese New Year's Eve is 2027-02-05 (1 day after 小年夜 2027-02-04)
+  const eveDate = addDays(cnyStartDate, 1)
+  return [
+    { id: 'ev_cny_eve', title: '除夕圍爐', date: eveDate, color: 'rose' },
+    { id: 'ev_vacation_end', title: '寒假最後一天', date: endDate, color: 'primary' },
+  ]
+}
+
 export function createDefaultData(): WinterCheckData {
   const { startDate, endDate, cnyStartDate, cnyEndDate } = getDefaultVacationRange()
   return {
@@ -91,6 +135,8 @@ export function createDefaultData(): WinterCheckData {
     },
     habits: createDefaultHabits(),
     backlogTodos: createDefaultBacklogTodos(),
+    luckyPool: createDefaultLuckyPool(),
+    countdownEvents: createDefaultCountdownEvents(endDate, cnyStartDate),
     records: {},
   }
 }
@@ -219,6 +265,45 @@ export function validateAndNormalizeData(raw: unknown): WinterCheckData | null {
     }
   }
 
+  const luckyPool: string[] = Array.isArray(obj.luckyPool)
+    ? Array.from(
+        new Set(
+          obj.luckyPool
+            .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+            .map((item) => item.trim()),
+        ),
+      )
+    : createDefaultLuckyPool()
+
+  const countdownEvents: CountdownEvent[] = []
+  if (Array.isArray(obj.countdownEvents)) {
+    for (const item of obj.countdownEvents) {
+      if (!item || typeof item !== 'object') continue
+      const ev = item as Record<string, unknown>
+      if (
+        typeof ev.id !== 'string' ||
+        typeof ev.title !== 'string' ||
+        !ev.title.trim() ||
+        typeof ev.date !== 'string' ||
+        !isValidDateStr(ev.date)
+      ) {
+        continue
+      }
+      const color: CountdownColor =
+        typeof ev.color === 'string' && VALID_COUNTDOWN_COLORS.has(ev.color)
+          ? (ev.color as CountdownColor)
+          : 'primary'
+      countdownEvents.push({
+        id: ev.id,
+        title: ev.title.trim(),
+        date: ev.date,
+        color,
+      })
+    }
+  } else {
+    countdownEvents.push(...createDefaultCountdownEvents(endDate, cnyStartDate))
+  }
+
   const records: Record<string, DayRecord> = {}
   if (obj.records && typeof obj.records === 'object' && !Array.isArray(obj.records)) {
     for (const [dateKey, value] of Object.entries(obj.records as Record<string, unknown>)) {
@@ -237,10 +322,12 @@ export function validateAndNormalizeData(raw: unknown): WinterCheckData | null {
           if (typeof todo.id !== 'string' || typeof todo.title !== 'string' || !todo.title.trim()) {
             continue
           }
+          const period = normalizeTodoPeriod(todo.period)
           todos.push({
             id: todo.id,
             title: todo.title.trim(),
             done: Boolean(todo.done),
+            ...(period !== 'anytime' ? { period } : {}),
           })
         }
       }
@@ -251,10 +338,37 @@ export function validateAndNormalizeData(raw: unknown): WinterCheckData | null {
           : typeof rec.note === 'string'
             ? rec.note
             : ''
+
+      let sleep: SleepLog | undefined
+      if (rec.sleep && typeof rec.sleep === 'object') {
+        const sl = rec.sleep as Record<string, unknown>
+        const sleepTime =
+          typeof sl.sleepTime === 'string' && isValidTimeStr(sl.sleepTime) ? sl.sleepTime : ''
+        const wakeTime =
+          typeof sl.wakeTime === 'string' && isValidTimeStr(sl.wakeTime) ? sl.wakeTime : ''
+        if (sleepTime || wakeTime) {
+          sleep = { sleepTime, wakeTime }
+        }
+      }
+
+      let drawnTask: DrawnTask | undefined
+      if (rec.drawnTask && typeof rec.drawnTask === 'object') {
+        const dt = rec.drawnTask as Record<string, unknown>
+        if (typeof dt.title === 'string' && dt.title.trim().length > 0) {
+          drawnTask = {
+            title: dt.title.trim(),
+            addedToTodo: Boolean(dt.addedToTodo),
+            done: Boolean(dt.done),
+          }
+        }
+      }
+
       const normalizedRec: DayRecord = {
         completedHabits,
         todos,
         ...(rawNote.trim().length > 0 ? { dailyNote: rawNote } : {}),
+        ...(sleep ? { sleep } : {}),
+        ...(drawnTask ? { drawnTask } : {}),
       }
       if (!isRecordEmpty(normalizedRec)) {
         records[dateKey] = normalizedRec
@@ -278,6 +392,8 @@ export function validateAndNormalizeData(raw: unknown): WinterCheckData | null {
     },
     habits,
     backlogTodos,
+    luckyPool,
+    countdownEvents,
     records,
   }
 }

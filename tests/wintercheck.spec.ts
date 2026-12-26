@@ -53,9 +53,12 @@ test.describe('WinterCheck v2 Full E2E', () => {
     // 1. Countdown bar shows Day 8 / remaining days & opens on 2027-01-18
     await expect(page.getByText(/寒假第 8 天 \/ 距離開學剩 34 天/)).toBeVisible()
     await expect(page.locator('[data-date="2027-01-18"]')).toHaveAttribute('aria-pressed', 'true')
-    expect(await page.locator('input[type="checkbox"], input[type="date"], select').count()).toBe(0)
+    expect(
+      await page.locator('input[type="checkbox"], input[type="date"], input[type="time"], select').count(),
+    ).toBe(0)
+    await expect(page.locator('#companion-stage-badge')).toContainText('Lv.1 初雪空地')
 
-    // 2. Test 4-tier heatmap levels across dates:
+    // 2. Test 4-tier heatmap levels across dates + sleep logs on 1/15 & 1/18:
     // 1/11: 4/4 habits -> level 3 (100%)
     await page.locator('[data-date="2027-01-11"]').click()
     await page.locator('#habit-check-h_1').click()
@@ -71,17 +74,66 @@ test.describe('WinterCheck v2 Full E2E', () => {
     await page.locator('#habit-check-h_2').click()
     await expect(page.locator('[data-date="2027-01-12"]')).toHaveAttribute('data-heat', '2')
 
-    // 1/15 (Fri): 1/4 habit -> level 1 (25%), then check Mon 1/18 -> streak skips Sat/Sun rest days!
+    // 1/15 (Fri): 1/4 habit -> level 1 (25%) + sleep log 00:00 -> 08:30
     await page.locator('[data-date="2027-01-15"]').click()
     await page.locator('#habit-check-h_1').click()
     await expect(page.locator('[data-date="2027-01-15"]')).toHaveAttribute('data-heat', '1')
+    await page.locator('#sleep-time-picker').click()
+    await page.getByRole('button', { name: '00:00', exact: true }).click()
+    await page.locator('#wake-time-picker').click()
+    await page.getByRole('button', { name: '08:30', exact: true }).click()
+    await expect(page.locator('#sleep-duration-badge')).toContainText('8.5 小時')
 
+    // Back to Mon 1/18 -> streak skips Sat/Sun rest days!
     await page.locator('[data-date="2027-01-18"]').click()
     await expect(page.locator('[data-habit-id="h_1"]').getByText('待續 1 天')).toBeVisible()
     await page.locator('#habit-check-h_1').click()
     await expect(page.locator('[data-habit-id="h_1"]').getByText('連 2 天')).toBeVisible()
     // Cumulative total for h_1 across 1/11, 1/12, 1/15, 1/18 = 4 days
     await expect(page.locator('[data-habit-id="h_1"]').getByText('累積 4 天')).toBeVisible()
+
+    // #2 Winter Companion grew to Lv.3 壁爐炊煙 (8 habit check-ins >= 5)
+    await expect(page.locator('#companion-stage-badge')).toContainText('Lv.3 壁爐炊煙')
+
+    // #10 3-Period Daily Todos (早 / 午 / 晚)
+    await page.locator('#todo-period-morning').click()
+    await page.locator('#todo-quick-input').fill('複習英文文法')
+    await page.locator('#todo-quick-input').press('Enter')
+    await expect(page.locator('[data-todo-group="morning"]')).toContainText('複習英文文法')
+
+    await page.locator('#todo-period-evening').click()
+    await page.locator('#todo-quick-input').fill('整理作品集截圖')
+    await page.locator('#todo-quick-input').press('Enter')
+    await expect(page.locator('[data-todo-group="evening"]')).toContainText('整理作品集截圖')
+
+    // Click period badge on morning todo -> cycles to afternoon!
+    await page.getByRole('button', { name: '切換時段：複習英文文法' }).click()
+    await expect(page.locator('[data-todo-group="afternoon"]')).toContainText('複習英文文法')
+
+    // #3 Daily Random Task Draw (抽籤筒)
+    await page.locator('#btn-draw-lucky').click()
+    await expect(page.locator('#drawn-task-card')).toBeVisible()
+    await page.locator('#drawn-task-check').click()
+    await expect(page.locator('#drawn-task-check')).toHaveAttribute('aria-checked', 'true')
+    await page.locator('#btn-drawn-to-todo').click()
+    await expect(page.locator('#btn-drawn-to-todo')).toContainText('已加入待辦')
+
+    // #4 Daily Sleep Log on 1/18 (23:30 -> 08:00) & Sleep Trend Curve updates
+    await page.locator('#sleep-time-picker').click()
+    await page.getByRole('button', { name: '23:30', exact: true }).click()
+    await page.locator('#wake-time-picker').click()
+    await page.getByRole('button', { name: '08:00', exact: true }).click()
+    await expect(page.locator('#sleep-duration-badge')).toContainText('8.5 小時')
+    await expect(page.locator('#sleep-trend-card')).toContainText('近 2 天')
+    await expect(page.locator('#sleep-trend-card')).toContainText('平均 8.5 小時')
+
+    // #11 Multiple Countdown Events + Calendar Marker
+    await expect(page.locator('#countdown-events-card')).toContainText('除夕圍爐')
+    await page.locator('#btn-open-add-countdown').click()
+    await page.locator('#countdown-title-input').fill('網頁設計上線日')
+    await page.locator('#btn-save-countdown').click()
+    await expect(page.locator('#countdown-events-card')).toContainText('網頁設計上線日')
+    await expect(page.locator('[data-date="2027-01-18"]')).toHaveAttribute('data-has-event', 'true')
 
     // 3. Test Winter Goals note & external URL modal (#8)
     const goalsCard = page.locator('section[aria-label="寒假目標"]')
@@ -136,10 +188,14 @@ test.describe('WinterCheck v2 Full E2E', () => {
     await expect(page.locator('#habit-check-h_2')).toHaveAttribute('aria-checked', 'false')
     await expect(page.getByText('過去日期已鎖定')).toBeVisible()
 
-    // 7. Reload and verify theme, notes, goal note/URL, allowBackfill, and dismissed guide persist
+    // 7. Reload and verify theme, notes, goal note/URL, allowBackfill, sleep, countdowns, lucky task, and dismissed guide persist
     await page.reload()
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'mist')
     await expect(goalsCard.getByRole('link', { name: '開啟連結：讀完第 1 本書' })).toBeVisible()
+    await expect(page.locator('#sleep-trend-card')).toContainText('近 2 天')
+    await expect(page.locator('#countdown-events-card')).toContainText('網頁設計上線日')
+    await expect(page.locator('#drawn-task-card')).toBeVisible()
+    await expect(page.locator('[data-todo-group="afternoon"]')).toContainText('複習英文文法')
 
     await page.locator('#btn-open-settings').click()
     await page.locator('#settings-tab-sync').click()
