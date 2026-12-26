@@ -92,25 +92,21 @@ const RecapDialogBody: React.FC<RecapDialogProps> = ({
       '',
       `- 有效打卡全完成：${overview.completeDays} / ${overview.checkInDays} 天（總體完成率 ${overview.overallPercentage}%）`,
       `- 休假免打卡天數：${overview.restDays} 天${overview.bonusCheckIns > 0 ? `（休假加分打卡 +${overview.bonusCheckIns} 次）` : ''}`,
-      `- 單次待辦完成：${overview.completedTodosCount} / ${overview.totalTodosRecorded} 項`,
+      `- 寒假總待辦完成：${overview.backlogCompletedCount} / ${overview.backlogTotalCount} 項`,
+      `- 當日單次待辦完成：${overview.completedTodosCount} / ${overview.totalTodosRecorded} 項`,
       `- 寒假記事：${overview.notesCount} 篇`,
       '',
       '## 固定打卡統計',
       ...habitStats.map(
-        (s) =>
-          `- **${s.habit.title}**（${s.habit.tag}）：完成 ${s.completedCount} 次｜最長連續 ${s.bestStreak} 天`,
+        (s) => `- **${s.habit.title}**：完成 ${s.completedCount} 次｜最長連續 ${s.bestStreak} 天`,
       ),
     ]
 
-    if (data.goals.length > 0) {
+    if (data.backlogTodos.length > 0) {
       lines.push(
         '',
-        '## 寒假大目標',
-        ...data.goals.map((g) => {
-          const mark = g.done ? 'x' : ' '
-          const prog = g.target > 1 ? `（${g.current}/${g.target} ${g.unit}）` : ''
-          return `- [${mark}] **${g.title}**${prog}${g.note ? ` — ${g.note}` : ''}`
-        }),
+        '## 寒假總待辦',
+        ...data.backlogTodos.map((b) => `- [${b.done ? 'x' : ' '}] ${b.title}`),
       )
     }
 
@@ -147,7 +143,7 @@ const RecapDialogBody: React.FC<RecapDialogProps> = ({
       <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">
         {(
           [
-            { id: 'stats', label: '打卡統計總覽' },
+            { id: 'stats', label: '打卡與總待辦總覽' },
             { id: 'timeline', label: `記事時間軸（${overview.notesCount}）` },
           ] as const
         ).map((item) => (
@@ -190,9 +186,12 @@ const RecapDialogBody: React.FC<RecapDialogProps> = ({
               </p>
             </div>
             <div className="rounded-xl border border-border bg-card p-3">
-              <span className="text-[11px] font-medium text-muted-foreground">休假加分打卡</span>
+              <span className="text-[11px] font-medium text-muted-foreground">寒假總待辦</span>
               <p className="tabular-nums mt-1 text-xl font-bold text-primary">
-                +{overview.bonusCheckIns}
+                {overview.backlogCompletedCount}
+                <span className="ml-0.5 text-xs font-medium text-muted-foreground">
+                  /{overview.backlogTotalCount}
+                </span>
               </p>
             </div>
             <div className="rounded-xl border border-border bg-card p-3">
@@ -206,7 +205,7 @@ const RecapDialogBody: React.FC<RecapDialogProps> = ({
 
           {/* Per-Habit Breakdown */}
           <div className="space-y-2.5">
-            <h4 className="text-xs font-semibold text-muted-foreground">各固定打卡項目表現</h4>
+            <h4 className="text-xs font-semibold text-muted-foreground">固定打卡統計</h4>
             {habitStats.length === 0 ? (
               <p className="py-6 text-center text-sm text-muted-foreground">尚未建立固定打卡項目</p>
             ) : (
@@ -219,9 +218,6 @@ const RecapDialogBody: React.FC<RecapDialogProps> = ({
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-semibold text-foreground">
                         {stat.habit.title}
-                      </span>
-                      <span className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
-                        {stat.habit.tag}
                       </span>
                       {!stat.habit.active && (
                         <span className="rounded-md bg-[#eef0ec] px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
@@ -255,58 +251,34 @@ const RecapDialogBody: React.FC<RecapDialogProps> = ({
             )}
           </div>
 
-          {/* Vacation Goals Summary */}
-          {data.goals.length > 0 && (
-            <div className="space-y-2.5">
+          {/* Backlog Todos Summary */}
+          {data.backlogTodos.length > 0 && (
+            <div className="space-y-2">
               <h4 className="text-xs font-semibold text-muted-foreground">
-                寒假大目標（已完成 {data.goals.filter((g) => g.done).length} / {data.goals.length}）
+                寒假總待辦進度（已完成 {overview.backlogCompletedCount} / {overview.backlogTotalCount}）
               </h4>
-              <div className="space-y-2">
-                {data.goals.map((goal) => {
-                  const pct =
-                    goal.target > 1
-                      ? Math.min(100, Math.round((goal.current / goal.target) * 100))
-                      : goal.done
-                        ? 100
-                        : 0
-                  return (
-                    <div
-                      key={goal.id}
-                      className="flex flex-col gap-1.5 rounded-xl border border-border bg-card px-3.5 py-2.5"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className={cn(
-                              'text-sm font-semibold',
-                              goal.done ? 'text-primary line-through decoration-primary/45' : 'text-foreground',
-                            )}
-                          >
-                            {goal.title}
-                          </span>
-                          <span className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
-                            {goal.tag}
-                          </span>
-                        </div>
-                        <span className="tabular-nums text-xs font-semibold text-primary">
-                          {goal.target > 1
-                            ? `${goal.current}/${goal.target} ${goal.unit}（${pct}%）`
-                            : goal.done
-                              ? '已完成'
-                              : '進行中'}
-                        </span>
-                      </div>
-                      {goal.target > 1 && (
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                          <div
-                            className="h-full rounded-full bg-primary"
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
+              <div className="grid gap-1.5 sm:grid-cols-2">
+                {data.backlogTodos.map((item) => (
+                  <div
+                    key={item.id}
+                    className={cn(
+                      'flex items-center gap-2 rounded-lg border px-3 py-2 text-xs',
+                      item.done
+                        ? 'border-primary-border bg-primary-soft/65 text-primary'
+                        : 'border-border bg-card text-foreground',
+                    )}
+                  >
+                    <CheckCircle2
+                      className={cn(
+                        'h-3.5 w-3.5 shrink-0',
+                        item.done ? 'text-primary' : 'text-muted-foreground/40',
                       )}
-                    </div>
-                  )
-                })}
+                    />
+                    <span className={cn('truncate', item.done && 'line-through decoration-primary/45')}>
+                      {item.title}
+                    </span>
+                  </div>
+                ))}
               </div>
             </div>
           )}
@@ -337,11 +309,7 @@ const RecapDialogBody: React.FC<RecapDialogProps> = ({
               <NotebookPen className="h-3.5 w-3.5" />
               {notesOnly ? '只看記事' : '含待辦紀錄'}
             </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setNewestFirst((v) => !v)}
-            >
+            <Button size="sm" variant="outline" onClick={() => setNewestFirst((v) => !v)}>
               <ArrowUpDown className="h-3.5 w-3.5" />
               {newestFirst ? '新到舊' : '舊到新'}
             </Button>
@@ -354,7 +322,7 @@ const RecapDialogBody: React.FC<RecapDialogProps> = ({
                 <p className="text-sm font-medium text-muted-foreground">
                   {query.trim()
                     ? '找不到符合關鍵字的紀錄'
-                    : '還沒有任何今日記事，回到右側面板寫下第一篇吧！'}
+                    : '還沒有任何今日記事，在月曆下方寫下第一篇吧！'}
                 </p>
               </div>
             ) : (

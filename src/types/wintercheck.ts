@@ -13,24 +13,12 @@ export interface WinterCheckSettings {
 export interface Habit {
   id: string
   title: string
-  tag: string
   active: boolean
 }
 
 export interface TodoItem {
   id: string
   title: string
-  done: boolean
-}
-
-export interface VacationGoal {
-  id: string
-  title: string
-  tag: string
-  note?: string
-  current: number
-  target: number
-  unit: string
   done: boolean
 }
 
@@ -43,7 +31,7 @@ export interface DayRecord {
 export interface WinterCheckData {
   settings: WinterCheckSettings
   habits: Habit[]
-  goals: VacationGoal[]
+  backlogTodos: TodoItem[]
   records: Record<string, DayRecord>
 }
 
@@ -83,6 +71,3 @@ export interface DayStats {
   bonusHabitsCount: number
   status: 'complete' | 'partial' | 'empty' | 'rest'
 }
-
-export const HABIT_TAGS = ['語言', '檢定', '學業', '閱讀', '健康', '生活', '其他'] as const
-export const GOAL_TAGS = ['專案', '學業', '檢定', '語言', '閱讀', '作品集', '生活', '其他'] as const

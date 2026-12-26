@@ -15,14 +15,15 @@ import type {
   RestDayInfo,
   SyncConfig,
   TodoItem,
-  VacationGoal,
   WinterCheckData,
   WinterCheckSettings,
 } from '@/types/wintercheck'
 
 export const DATA_STORAGE_KEY = 'wintercheck_data_v1'
 export const SYNC_STORAGE_KEY = 'wintercheck_sync_v1'
-export const CURRENT_SCHEMA_VERSION = 3
+export const CURRENT_SCHEMA_VERSION = 4
+
+const LEGACY_DEFAULT_HABIT_TITLES = ['讀英文', '讀多益', '背單字', '運動 30 分鐘']
 
 export function createEmptyDayRecord(): DayRecord {
   return { completedHabits: [], todos: [], note: '' }
@@ -36,18 +37,27 @@ export function isRecordEmpty(record: DayRecord): boolean {
   )
 }
 
-export function createDefaultGoals(): VacationGoal[] {
+export function createDefaultHabits(): Habit[] {
   return [
-    {
-      id: 'g_1',
-      title: '完成我的網頁設計',
-      tag: '專案',
-      note: '規劃版面、完成開發並部署上線',
-      current: 0,
-      target: 1,
-      unit: '項',
-      done: false,
-    },
+    { id: 'h_1', title: '讀英文 20 至 30 分鐘', active: true },
+    { id: 'h_2', title: '閱讀 25 至 30 頁', active: true },
+    { id: 'h_3', title: '網頁專案推進 30 分鐘', active: true },
+    { id: 'h_4', title: '隨手錄製短片或拍照素材（出門日執行）', active: true },
+  ]
+}
+
+export function createDefaultBacklogTodos(): TodoItem[] {
+  return [
+    { id: 'b_1', title: '選定並入手 3 本書', done: false },
+    { id: 'b_2', title: '讀完第 1 本書', done: false },
+    { id: 'b_3', title: '讀完第 2 本書', done: false },
+    { id: 'b_4', title: '讀完第 3 本書', done: false },
+    { id: 'b_5', title: '完成網頁靜態切版', done: false },
+    { id: 'b_6', title: '完成網頁核心功能與自訂元件', done: false },
+    { id: 'b_7', title: '完成網頁資料備份同步並部署上線', done: false },
+    { id: 'b_8', title: '拍攝並修圖定案 5 張喜歡的照片', done: false },
+    { id: 'b_9', title: '整理素材並剪輯輸出一支 Vlog', done: false },
+    { id: 'b_10', title: '約好並跟朋友出去玩', done: false },
   ]
 }
 
@@ -65,13 +75,8 @@ export function createDefaultData(): WinterCheckData {
       cnyEndDate,
       customRestDays: [],
     },
-    habits: [
-      { id: 'h_1', title: '讀英文', tag: '語言', active: true },
-      { id: 'h_2', title: '讀多益', tag: '檢定', active: true },
-      { id: 'h_3', title: '背單字', tag: '語言', active: true },
-      { id: 'h_4', title: '運動 30 分鐘', tag: '健康', active: true },
-    ],
-    goals: createDefaultGoals(),
+    habits: createDefaultHabits(),
+    backlogTodos: createDefaultBacklogTodos(),
     records: {},
   }
 }
@@ -85,6 +90,13 @@ export function createDefaultSyncConfig(): SyncConfig {
     lastSyncedAt: null,
     lastSyncProvider: null,
   }
+}
+
+function isExactLegacyDefaultHabits(habits: Habit[]): boolean {
+  if (habits.length !== LEGACY_DEFAULT_HABIT_TITLES.length) return false
+  return habits.every(
+    (h, idx) => h.id === `h_${idx + 1}` && h.title === LEGACY_DEFAULT_HABIT_TITLES[idx],
+  )
 }
 
 export function validateAndNormalizeData(raw: unknown): WinterCheckData | null {
@@ -109,7 +121,6 @@ export function validateAndNormalizeData(raw: unknown): WinterCheckData | null {
         ? defaults.settings.endDate
         : addDays(startDate, 41)
 
-  // Seamless v1 -> v2 upgrade: update the old default 2/20 end date to 2/21
   if (prevVersion < 2 && startDate.endsWith('-01-11') && endDate.endsWith('-02-20')) {
     endDate = `${endDate.slice(0, 4)}-02-21`
   }
@@ -140,7 +151,7 @@ export function validateAndNormalizeData(raw: unknown): WinterCheckData | null {
     : []
 
   if (!Array.isArray(obj.habits)) return null
-  const habits: Habit[] = []
+  let habits: Habit[] = []
   for (const item of obj.habits) {
     if (!item || typeof item !== 'object') continue
     const h = item as Record<string, unknown>
@@ -148,41 +159,44 @@ export function validateAndNormalizeData(raw: unknown): WinterCheckData | null {
     habits.push({
       id: h.id,
       title: h.title.trim(),
-      tag: typeof h.tag === 'string' && h.tag.trim() ? h.tag.trim() : '其他',
       active: typeof h.active === 'boolean' ? h.active : true,
     })
   }
 
-  const goals: VacationGoal[] = []
-  if (Array.isArray(obj.goals)) {
-    for (const item of obj.goals) {
+  // Upgrade unmodified legacy default habits to v2 spec defaults
+  if (prevVersion < 4 && isExactLegacyDefaultHabits(habits)) {
+    habits = createDefaultHabits()
+  }
+
+  // Normalize backlogTodos (with backward compatibility for legacy `goals` field)
+  const backlogTodos: TodoItem[] = []
+  if (Array.isArray(obj.backlogTodos)) {
+    for (const item of obj.backlogTodos) {
       if (!item || typeof item !== 'object') continue
-      const g = item as Record<string, unknown>
-      if (typeof g.id !== 'string' || typeof g.title !== 'string' || !g.title.trim()) continue
-      const target =
-        typeof g.target === 'number' && Number.isFinite(g.target) && g.target >= 1
-          ? Math.round(g.target)
-          : 1
-      const rawCurrent =
-        typeof g.current === 'number' && Number.isFinite(g.current) && g.current >= 0
-          ? Math.round(g.current)
-          : 0
-      const done = typeof g.done === 'boolean' ? g.done : rawCurrent >= target
-      const current = done ? Math.max(rawCurrent, target) : Math.min(rawCurrent, target)
-      const note = typeof g.note === 'string' && g.note.trim() ? g.note.trim() : undefined
-      goals.push({
-        id: g.id,
-        title: g.title.trim(),
-        tag: typeof g.tag === 'string' && g.tag.trim() ? g.tag.trim() : '專案',
-        ...(note ? { note } : {}),
-        current,
-        target,
-        unit: typeof g.unit === 'string' && g.unit.trim() ? g.unit.trim() : '項',
-        done,
+      const b = item as Record<string, unknown>
+      if (typeof b.id !== 'string' || typeof b.title !== 'string' || !b.title.trim()) continue
+      backlogTodos.push({
+        id: b.id,
+        title: b.title.trim(),
+        done: Boolean(b.done),
       })
     }
-  } else if (prevVersion < 3) {
-    goals.push(...createDefaultGoals())
+  } else {
+    backlogTodos.push(...createDefaultBacklogTodos())
+    if (Array.isArray(obj.goals)) {
+      for (const item of obj.goals) {
+        if (!item || typeof item !== 'object') continue
+        const g = item as Record<string, unknown>
+        if (typeof g.id !== 'string' || typeof g.title !== 'string' || !g.title.trim()) continue
+        // Skip the temporary v3 auto-seeded goal since v2 splits web project into b_5..b_7
+        if (g.id === 'g_1' && g.title.trim() === '完成我的網頁設計') continue
+        backlogTodos.push({
+          id: g.id,
+          title: g.title.trim(),
+          done: Boolean(g.done),
+        })
+      }
+    }
   }
 
   const records: Record<string, DayRecord> = {}
@@ -235,7 +249,7 @@ export function validateAndNormalizeData(raw: unknown): WinterCheckData | null {
       customRestDays,
     },
     habits,
-    goals,
+    backlogTodos,
     records,
   }
 }
@@ -405,11 +419,6 @@ export interface HabitStreakInfo {
   isPreservedByRestDay: boolean
 }
 
-/**
- * Computes consecutive completion days for a habit up to `referenceDate`,
- * skipping rest days (weekends, CNY, custom rest days) so streaks never break on days off.
- * Optional bonus completions on rest days still add +1 to the streak.
- */
 export function computeHabitStreak(
   data: WinterCheckData,
   habitId: string,
@@ -501,6 +510,8 @@ export interface VacationOverview {
   notesCount: number
   totalTodosRecorded: number
   completedTodosCount: number
+  backlogCompletedCount: number
+  backlogTotalCount: number
   recordedDays: number
 }
 
@@ -568,6 +579,8 @@ export function computeVacationOverview(data: WinterCheckData): VacationOverview
   }
 
   const overallPercentage = sumTotal === 0 ? 0 : Math.round((sumCompleted / sumTotal) * 100)
+  const backlogTotalCount = data.backlogTodos.length
+  const backlogCompletedCount = data.backlogTodos.filter((b) => b.done).length
 
   return {
     totalDays,
@@ -583,6 +596,8 @@ export function computeVacationOverview(data: WinterCheckData): VacationOverview
     notesCount,
     totalTodosRecorded,
     completedTodosCount,
+    backlogCompletedCount,
+    backlogTotalCount,
     recordedDays,
   }
 }
